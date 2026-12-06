@@ -11,19 +11,25 @@ This project demonstrates Terraform fundamentals using AWS, including:
 - Native S3 state locking.
 - AWS provider configuration and default tags.
 - Monthly AWS Budget with cost notifications.
+- Reusable Terraform modules.
+- Separate development and staging environments.
 
 ## Repository Structure
 
 ```text
 techcake-infra/
+├── bootstrap/
 ├── environments/
-│   └── dev/
-│       ├── backend.tf
-│       ├── main.tf
-│       ├── provider.tf
-│       ├── variables.tf
-│       ├── versions.tf
-│       └── .terraform.lock.hcl
+│   ├── dev/
+│   └── staging/
+├── modules/
+│   ├── vpc/
+│   ├── security_groups/
+│   ├── rds/
+│   └── elasticache/
+├── evidence/
+│   ├── dev-apply-evidence.txt
+│   └── staging-plan-evidence.txt
 ├── .gitignore
 └── README.md
 ```
@@ -79,50 +85,108 @@ Terraform manages a monthly AWS cost budget with the following configuration:
 
 The notification email is supplied through a sensitive Terraform variable and is not committed to GitHub.
 
+## Task 2: Reusable Terraform Modules
+
+The infrastructure is organized into reusable modules so that common AWS resources can be managed consistently across environments.
+
+### Modules
+
+| Module | Purpose |
+|---|---|
+| VPC | Creates the VPC, public and private subnets, routing, and S3 endpoint. |
+| Security Groups | Controls traffic between load balancer, application, database, and cache tiers. |
+| RDS | Configures the database, subnet group, and parameter group. |
+| ElastiCache | Configures Redis in private subnets. |
+
+### Development Environment
+
+- CIDR: `10.20.0.0/16`
+- Availability Zones: `ap-south-1a` and `ap-south-1b`
+- Two public and two private subnets.
+- NAT Gateway disabled to reduce costs.
+- Multi-AZ database deployment disabled by default.
+
+Development infrastructure was applied successfully. Verification details are stored in `evidence/dev-apply-evidence.txt`.
+
+### Staging Environment
+
+- CIDR: `10.30.0.0/16`
+- Two Availability Zones.
+- Two public and two private subnets.
+- NAT Gateway disabled.
+- RDS Multi-AZ enabled.
+- Database instance class: `db.t3.micro`.
+
+The staging configuration was validated and planned.
+
+**Plan result:** 23 to add, 0 to change, 0 to destroy.
+
+Staging was not applied. No staging infrastructure was created by this plan.
+
+Plan evidence is stored in `evidence/staging-plan-evidence.txt`.
+
 ## Deployment Instructions
 
-### 1. Navigate to the development environment
+### Development
+
+Navigate to the development environment:
 
 ```bash
 cd environments/dev
 ```
 
-### 2. Initialize Terraform
+Initialize Terraform:
 
 ```bash
 terraform init
 ```
 
-### 3. Configure the notification email
-
-Create a local `terraform.tfvars` file:
-
-```hcl
-notification_email = "your-email@example.com"
-```
-
-This file is excluded from Git using `.gitignore`.
-
-### 4. Validate the configuration
+Format and validate:
 
 ```bash
 terraform fmt
 terraform validate
 ```
 
-### 5. Review the execution plan
+Review the execution plan:
 
 ```bash
 terraform plan
 ```
 
-### 6. Apply the configuration
+Apply only when deployment is intended:
 
 ```bash
 terraform apply
 ```
 
-Review the proposed changes and confirm when prompted.
+### Staging
+
+Navigate to the staging environment:
+
+```bash
+cd environments/staging
+```
+
+Initialize Terraform:
+
+```bash
+terraform init
+```
+
+Validate the configuration:
+
+```bash
+terraform validate
+```
+
+Review the staging plan:
+
+```bash
+terraform plan -var-file=staging.tfvars
+```
+
+Do not apply staging unless deployment is explicitly intended.
 
 ## State Locking Verification
 
@@ -133,6 +197,15 @@ State locking was tested using two concurrent CloudShell sessions against the sa
 - After the first operation completed and released the lock, the second operation could run successfully.
 
 This demonstrated that concurrent Terraform operations are protected by native S3 state locking.
+
+## Evidence
+
+The `evidence/` directory contains:
+
+- `dev-apply-evidence.txt` — development Terraform state verification.
+- `staging-plan-evidence.txt` — staging Terraform plan details.
+
+Terraform state files, plan files, and sensitive variable files are excluded from Git.
 
 ## Security
 
