@@ -1,0 +1,730 @@
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  + create
+
+Terraform will perform the following actions:
+
+  # module.elasticache.aws_elasticache_cluster.this will be created
+  + resource "aws_elasticache_cluster" "this" {
+      + apply_immediately          = (known after apply)
+      + arn                        = (known after apply)
+      + auto_minor_version_upgrade = "true"
+      + availability_zone          = (known after apply)
+      + az_mode                    = (known after apply)
+      + cache_nodes                = (known after apply)
+      + cluster_address            = (known after apply)
+      + cluster_id                 = "techcake-staging-cache"
+      + configuration_endpoint     = (known after apply)
+      + engine                     = "redis"
+      + engine_version             = "7.1"
+      + engine_version_actual      = (known after apply)
+      + id                         = (known after apply)
+      + ip_discovery               = (known after apply)
+      + maintenance_window         = (known after apply)
+      + network_type               = (known after apply)
+      + node_type                  = "cache.t3.micro"
+      + num_cache_nodes            = 1
+      + parameter_group_name       = (known after apply)
+      + port                       = 6379
+      + preferred_outpost_arn      = (known after apply)
+      + region                     = "ap-south-1"
+      + replication_group_id       = (known after apply)
+      + security_group_ids         = (known after apply)
+      + snapshot_window            = (known after apply)
+      + subnet_group_name          = "techcake-staging-cache-subnet-group"
+      + tags                       = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-cache"
+          + "Project"     = "techcake"
+        }
+      + tags_all                   = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-cache"
+          + "Project"     = "techcake"
+        }
+      + transit_encryption_enabled = (known after apply)
+    }
+
+  # module.elasticache.aws_elasticache_subnet_group.this will be created
+  + resource "aws_elasticache_subnet_group" "this" {
+      + arn         = (known after apply)
+      + description = "Private subnet group for techcake-staging-cache"
+      + id          = (known after apply)
+      + name        = "techcake-staging-cache-subnet-group"
+      + region      = "ap-south-1"
+      + subnet_ids  = (known after apply)
+      + tags        = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-cache-subnet-group"
+          + "Project"     = "techcake"
+        }
+      + tags_all    = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-cache-subnet-group"
+          + "Project"     = "techcake"
+        }
+      + vpc_id      = (known after apply)
+    }
+
+  # module.rds.aws_db_instance.this will be created
+  + resource "aws_db_instance" "this" {
+      + address                               = (known after apply)
+      + allocated_storage                     = (known after apply)
+      + apply_immediately                     = true
+      + arn                                   = (known after apply)
+      + auto_minor_version_upgrade            = false
+      + availability_zone                     = (known after apply)
+      + backup_retention_period               = 7
+      + backup_target                         = (known after apply)
+      + backup_window                         = (known after apply)
+      + ca_cert_identifier                    = (known after apply)
+      + character_set_name                    = (known after apply)
+      + copy_tags_to_snapshot                 = true
+      + database_insights_mode                = (known after apply)
+      + db_name                               = (known after apply)
+      + db_subnet_group_name                  = "techcake-staging-db-subnet-group"
+      + dedicated_log_volume                  = false
+      + delete_automated_backups              = true
+      + domain_fqdn                           = (known after apply)
+      + endpoint                              = (known after apply)
+      + engine                                = (known after apply)
+      + engine_lifecycle_support              = (known after apply)
+      + engine_version                        = (known after apply)
+      + engine_version_actual                 = (known after apply)
+      + hosted_zone_id                        = (known after apply)
+      + id                                    = (known after apply)
+      + identifier                            = "techcake-staging-db"
+      + identifier_prefix                     = (known after apply)
+      + instance_class                        = "db.t3.micro"
+      + iops                                  = (known after apply)
+      + kms_key_id                            = (known after apply)
+      + latest_restorable_time                = (known after apply)
+      + license_model                         = (known after apply)
+      + listener_endpoint                     = (known after apply)
+      + maintenance_window                    = (known after apply)
+      + master_user_secret                    = (known after apply)
+      + master_user_secret_kms_key_id         = (known after apply)
+      + monitoring_interval                   = 0
+      + monitoring_role_arn                   = (known after apply)
+      + multi_az                              = true
+      + multi_tenant                          = (known after apply)
+      + nchar_character_set_name              = (known after apply)
+      + network_type                          = (known after apply)
+      + option_group_name                     = (known after apply)
+      + parameter_group_name                  = "techcake-staging-db-params"
+      + password_wo                           = (write-only attribute)
+      + performance_insights_enabled          = false
+      + performance_insights_kms_key_id       = (known after apply)
+      + performance_insights_retention_period = (known after apply)
+      + port                                  = (known after apply)
+      + publicly_accessible                   = false
+      + region                                = "ap-south-1"
+      + replica_mode                          = (known after apply)
+      + replicas                              = (known after apply)
+      + resource_id                           = (known after apply)
+      + skip_final_snapshot                   = false
+      + snapshot_identifier                   = "task6-rollback-test-db-final-backup"
+      + status                                = (known after apply)
+      + storage_throughput                    = (known after apply)
+      + storage_type                          = (known after apply)
+      + tags                                  = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-db"
+          + "Project"     = "techcake"
+        }
+      + tags_all                              = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-db"
+          + "Project"     = "techcake"
+        }
+      + timezone                              = (known after apply)
+      + upgrade_rollout_order                 = (known after apply)
+      + username                              = (known after apply)
+      + vpc_security_group_ids                = (known after apply)
+    }
+
+  # module.rds.aws_db_parameter_group.this will be created
+  + resource "aws_db_parameter_group" "this" {
+      + arn          = (known after apply)
+      + description  = "Custom MySQL parameter group for techcake-staging-db"
+      + family       = "mysql8.4"
+      + id           = (known after apply)
+      + name         = "techcake-staging-db-params"
+      + name_prefix  = (known after apply)
+      + region       = "ap-south-1"
+      + skip_destroy = false
+      + tags         = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-db-params"
+          + "Project"     = "techcake"
+        }
+      + tags_all     = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-db-params"
+          + "Project"     = "techcake"
+        }
+
+      + parameter {
+          + apply_method = "immediate"
+          + name         = "slow_query_log"
+          + value        = "1"
+        }
+    }
+
+  # module.rds.aws_db_subnet_group.this will be created
+  + resource "aws_db_subnet_group" "this" {
+      + arn                     = (known after apply)
+      + description             = "Private subnet group for techcake-staging-db"
+      + id                      = (known after apply)
+      + name                    = "techcake-staging-db-subnet-group"
+      + name_prefix             = (known after apply)
+      + region                  = "ap-south-1"
+      + subnet_ids              = (known after apply)
+      + supported_network_types = (known after apply)
+      + tags                    = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-db-subnet-group"
+          + "Project"     = "techcake"
+        }
+      + tags_all                = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-db-subnet-group"
+          + "Project"     = "techcake"
+        }
+      + vpc_id                  = (known after apply)
+    }
+
+  # module.security_groups.aws_security_group.alb will be created
+  + resource "aws_security_group" "alb" {
+      + arn                    = (known after apply)
+      + description            = "Allows HTTP traffic to the application load balancer."
+      + egress                 = [
+          + {
+              + cidr_blocks      = [
+                  + "0.0.0.0/0",
+                ]
+              + from_port        = 0
+              + ipv6_cidr_blocks = []
+              + prefix_list_ids  = []
+              + protocol         = "-1"
+              + security_groups  = []
+              + self             = false
+              + to_port          = 0
+                # (1 unchanged attribute hidden)
+            },
+        ]
+      + id                     = (known after apply)
+      + ingress                = [
+          + {
+              + cidr_blocks      = [
+                  + "0.0.0.0/0",
+                ]
+              + description      = "HTTP traffic"
+              + from_port        = 80
+              + ipv6_cidr_blocks = []
+              + prefix_list_ids  = []
+              + protocol         = "tcp"
+              + security_groups  = []
+              + self             = false
+              + to_port          = 80
+            },
+        ]
+      + name                   = "techcake-staging-alb-sg"
+      + name_prefix            = (known after apply)
+      + owner_id               = (known after apply)
+      + region                 = "ap-south-1"
+      + revoke_rules_on_delete = false
+      + tags                   = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-alb-sg"
+          + "Project"     = "techcake"
+        }
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-alb-sg"
+          + "Project"     = "techcake"
+        }
+      + vpc_id                 = (known after apply)
+    }
+
+  # module.security_groups.aws_security_group.app will be created
+  + resource "aws_security_group" "app" {
+      + arn                    = (known after apply)
+      + description            = "Allows application traffic only from the ALB."
+      + egress                 = [
+          + {
+              + cidr_blocks      = [
+                  + "0.0.0.0/0",
+                ]
+              + from_port        = 0
+              + ipv6_cidr_blocks = []
+              + prefix_list_ids  = []
+              + protocol         = "-1"
+              + security_groups  = []
+              + self             = false
+              + to_port          = 0
+                # (1 unchanged attribute hidden)
+            },
+        ]
+      + id                     = (known after apply)
+      + ingress                = [
+          + {
+              + cidr_blocks      = []
+              + description      = "Traffic from ALB"
+              + from_port        = 8080
+              + ipv6_cidr_blocks = []
+              + prefix_list_ids  = []
+              + protocol         = "tcp"
+              + security_groups  = (known after apply)
+              + self             = false
+              + to_port          = 8080
+            },
+        ]
+      + name                   = "techcake-staging-app-sg"
+      + name_prefix            = (known after apply)
+      + owner_id               = (known after apply)
+      + region                 = "ap-south-1"
+      + revoke_rules_on_delete = false
+      + tags                   = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-app-sg"
+          + "Project"     = "techcake"
+        }
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-app-sg"
+          + "Project"     = "techcake"
+        }
+      + vpc_id                 = (known after apply)
+    }
+
+  # module.security_groups.aws_security_group.cache will be created
+  + resource "aws_security_group" "cache" {
+      + arn                    = (known after apply)
+      + description            = "Allows Redis traffic only from the application tier."
+      + egress                 = [
+          + {
+              + cidr_blocks      = [
+                  + "0.0.0.0/0",
+                ]
+              + from_port        = 0
+              + ipv6_cidr_blocks = []
+              + prefix_list_ids  = []
+              + protocol         = "-1"
+              + security_groups  = []
+              + self             = false
+              + to_port          = 0
+                # (1 unchanged attribute hidden)
+            },
+        ]
+      + id                     = (known after apply)
+      + ingress                = [
+          + {
+              + cidr_blocks      = []
+              + description      = "Redis traffic from application tier"
+              + from_port        = 6379
+              + ipv6_cidr_blocks = []
+              + prefix_list_ids  = []
+              + protocol         = "tcp"
+              + security_groups  = (known after apply)
+              + self             = false
+              + to_port          = 6379
+            },
+        ]
+      + name                   = "techcake-staging-cache-sg"
+      + name_prefix            = (known after apply)
+      + owner_id               = (known after apply)
+      + region                 = "ap-south-1"
+      + revoke_rules_on_delete = false
+      + tags                   = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-cache-sg"
+          + "Project"     = "techcake"
+        }
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-cache-sg"
+          + "Project"     = "techcake"
+        }
+      + vpc_id                 = (known after apply)
+    }
+
+  # module.security_groups.aws_security_group.data will be created
+  + resource "aws_security_group" "data" {
+      + arn                    = (known after apply)
+      + description            = "Allows MySQL traffic only from the application tier."
+      + egress                 = [
+          + {
+              + cidr_blocks      = [
+                  + "0.0.0.0/0",
+                ]
+              + from_port        = 0
+              + ipv6_cidr_blocks = []
+              + prefix_list_ids  = []
+              + protocol         = "-1"
+              + security_groups  = []
+              + self             = false
+              + to_port          = 0
+                # (1 unchanged attribute hidden)
+            },
+        ]
+      + id                     = (known after apply)
+      + ingress                = [
+          + {
+              + cidr_blocks      = []
+              + description      = "MySQL traffic from application tier"
+              + from_port        = 3306
+              + ipv6_cidr_blocks = []
+              + prefix_list_ids  = []
+              + protocol         = "tcp"
+              + security_groups  = (known after apply)
+              + self             = false
+              + to_port          = 3306
+            },
+        ]
+      + name                   = "techcake-staging-data-sg"
+      + name_prefix            = (known after apply)
+      + owner_id               = (known after apply)
+      + region                 = "ap-south-1"
+      + revoke_rules_on_delete = false
+      + tags                   = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-data-sg"
+          + "Project"     = "techcake"
+        }
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-data-sg"
+          + "Project"     = "techcake"
+        }
+      + vpc_id                 = (known after apply)
+    }
+
+  # module.vpc.aws_internet_gateway.this will be created
+  + resource "aws_internet_gateway" "this" {
+      + arn      = (known after apply)
+      + id       = (known after apply)
+      + owner_id = (known after apply)
+      + region   = "ap-south-1"
+      + tags     = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-igw"
+          + "Project"     = "techcake"
+        }
+      + tags_all = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-igw"
+          + "Project"     = "techcake"
+        }
+      + vpc_id   = (known after apply)
+    }
+
+  # module.vpc.aws_route_table.private[0] will be created
+  + resource "aws_route_table" "private" {
+      + arn              = (known after apply)
+      + id               = (known after apply)
+      + owner_id         = (known after apply)
+      + propagating_vgws = (known after apply)
+      + region           = "ap-south-1"
+      + route            = (known after apply)
+      + tags             = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-private-rt-1"
+          + "Project"     = "techcake"
+        }
+      + tags_all         = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-private-rt-1"
+          + "Project"     = "techcake"
+        }
+      + vpc_id           = (known after apply)
+    }
+
+  # module.vpc.aws_route_table.private[1] will be created
+  + resource "aws_route_table" "private" {
+      + arn              = (known after apply)
+      + id               = (known after apply)
+      + owner_id         = (known after apply)
+      + propagating_vgws = (known after apply)
+      + region           = "ap-south-1"
+      + route            = (known after apply)
+      + tags             = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-private-rt-2"
+          + "Project"     = "techcake"
+        }
+      + tags_all         = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-private-rt-2"
+          + "Project"     = "techcake"
+        }
+      + vpc_id           = (known after apply)
+    }
+
+  # module.vpc.aws_route_table.public will be created
+  + resource "aws_route_table" "public" {
+      + arn              = (known after apply)
+      + id               = (known after apply)
+      + owner_id         = (known after apply)
+      + propagating_vgws = (known after apply)
+      + region           = "ap-south-1"
+      + route            = [
+          + {
+              + cidr_block                 = "0.0.0.0/0"
+              + gateway_id                 = (known after apply)
+                # (12 unchanged attributes hidden)
+            },
+        ]
+      + tags             = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-public-rt"
+          + "Project"     = "techcake"
+        }
+      + tags_all         = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-public-rt"
+          + "Project"     = "techcake"
+        }
+      + vpc_id           = (known after apply)
+    }
+
+  # module.vpc.aws_route_table_association.private[0] will be created
+  + resource "aws_route_table_association" "private" {
+      + id             = (known after apply)
+      + region         = "ap-south-1"
+      + route_table_id = (known after apply)
+      + subnet_id      = (known after apply)
+    }
+
+  # module.vpc.aws_route_table_association.private[1] will be created
+  + resource "aws_route_table_association" "private" {
+      + id             = (known after apply)
+      + region         = "ap-south-1"
+      + route_table_id = (known after apply)
+      + subnet_id      = (known after apply)
+    }
+
+  # module.vpc.aws_route_table_association.public[0] will be created
+  + resource "aws_route_table_association" "public" {
+      + id             = (known after apply)
+      + region         = "ap-south-1"
+      + route_table_id = (known after apply)
+      + subnet_id      = (known after apply)
+    }
+
+  # module.vpc.aws_route_table_association.public[1] will be created
+  + resource "aws_route_table_association" "public" {
+      + id             = (known after apply)
+      + region         = "ap-south-1"
+      + route_table_id = (known after apply)
+      + subnet_id      = (known after apply)
+    }
+
+  # module.vpc.aws_subnet.private[0] will be created
+  + resource "aws_subnet" "private" {
+      + arn                                            = (known after apply)
+      + assign_ipv6_address_on_creation                = false
+      + availability_zone                              = "ap-south-1a"
+      + availability_zone_id                           = (known after apply)
+      + cidr_block                                     = "10.30.11.0/24"
+      + enable_dns64                                   = false
+      + enable_resource_name_dns_a_record_on_launch    = false
+      + enable_resource_name_dns_aaaa_record_on_launch = false
+      + id                                             = (known after apply)
+      + ipv6_cidr_block                                = (known after apply)
+      + ipv6_cidr_block_association_id                 = (known after apply)
+      + ipv6_native                                    = false
+      + map_public_ip_on_launch                        = false
+      + network_firewall_connectivity_type             = (known after apply)
+      + owner_id                                       = (known after apply)
+      + private_dns_hostname_type_on_launch            = (known after apply)
+      + region                                         = "ap-south-1"
+      + tags                                           = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-private-1"
+          + "Project"     = "techcake"
+          + "Tier"        = "private"
+        }
+      + tags_all                                       = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-private-1"
+          + "Project"     = "techcake"
+          + "Tier"        = "private"
+        }
+      + vpc_id                                         = (known after apply)
+    }
+
+  # module.vpc.aws_subnet.private[1] will be created
+  + resource "aws_subnet" "private" {
+      + arn                                            = (known after apply)
+      + assign_ipv6_address_on_creation                = false
+      + availability_zone                              = "ap-south-1b"
+      + availability_zone_id                           = (known after apply)
+      + cidr_block                                     = "10.30.12.0/24"
+      + enable_dns64                                   = false
+      + enable_resource_name_dns_a_record_on_launch    = false
+      + enable_resource_name_dns_aaaa_record_on_launch = false
+      + id                                             = (known after apply)
+      + ipv6_cidr_block                                = (known after apply)
+      + ipv6_cidr_block_association_id                 = (known after apply)
+      + ipv6_native                                    = false
+      + map_public_ip_on_launch                        = false
+      + network_firewall_connectivity_type             = (known after apply)
+      + owner_id                                       = (known after apply)
+      + private_dns_hostname_type_on_launch            = (known after apply)
+      + region                                         = "ap-south-1"
+      + tags                                           = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-private-2"
+          + "Project"     = "techcake"
+          + "Tier"        = "private"
+        }
+      + tags_all                                       = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-private-2"
+          + "Project"     = "techcake"
+          + "Tier"        = "private"
+        }
+      + vpc_id                                         = (known after apply)
+    }
+
+  # module.vpc.aws_subnet.public[0] will be created
+  + resource "aws_subnet" "public" {
+      + arn                                            = (known after apply)
+      + assign_ipv6_address_on_creation                = false
+      + availability_zone                              = "ap-south-1a"
+      + availability_zone_id                           = (known after apply)
+      + cidr_block                                     = "10.30.1.0/24"
+      + enable_dns64                                   = false
+      + enable_resource_name_dns_a_record_on_launch    = false
+      + enable_resource_name_dns_aaaa_record_on_launch = false
+      + id                                             = (known after apply)
+      + ipv6_cidr_block                                = (known after apply)
+      + ipv6_cidr_block_association_id                 = (known after apply)
+      + ipv6_native                                    = false
+      + map_public_ip_on_launch                        = true
+      + network_firewall_connectivity_type             = (known after apply)
+      + owner_id                                       = (known after apply)
+      + private_dns_hostname_type_on_launch            = (known after apply)
+      + region                                         = "ap-south-1"
+      + tags                                           = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-public-1"
+          + "Project"     = "techcake"
+          + "Tier"        = "public"
+        }
+      + tags_all                                       = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-public-1"
+          + "Project"     = "techcake"
+          + "Tier"        = "public"
+        }
+      + vpc_id                                         = (known after apply)
+    }
+
+  # module.vpc.aws_subnet.public[1] will be created
+  + resource "aws_subnet" "public" {
+      + arn                                            = (known after apply)
+      + assign_ipv6_address_on_creation                = false
+      + availability_zone                              = "ap-south-1b"
+      + availability_zone_id                           = (known after apply)
+      + cidr_block                                     = "10.30.2.0/24"
+      + enable_dns64                                   = false
+      + enable_resource_name_dns_a_record_on_launch    = false
+      + enable_resource_name_dns_aaaa_record_on_launch = false
+      + id                                             = (known after apply)
+      + ipv6_cidr_block                                = (known after apply)
+      + ipv6_cidr_block_association_id                 = (known after apply)
+      + ipv6_native                                    = false
+      + map_public_ip_on_launch                        = true
+      + network_firewall_connectivity_type             = (known after apply)
+      + owner_id                                       = (known after apply)
+      + private_dns_hostname_type_on_launch            = (known after apply)
+      + region                                         = "ap-south-1"
+      + tags                                           = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-public-2"
+          + "Project"     = "techcake"
+          + "Tier"        = "public"
+        }
+      + tags_all                                       = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-public-2"
+          + "Project"     = "techcake"
+          + "Tier"        = "public"
+        }
+      + vpc_id                                         = (known after apply)
+    }
+
+  # module.vpc.aws_vpc.this will be created
+  + resource "aws_vpc" "this" {
+      + arn                                  = (known after apply)
+      + cidr_block                           = "10.30.0.0/16"
+      + default_network_acl_id               = (known after apply)
+      + default_route_table_id               = (known after apply)
+      + default_security_group_id            = (known after apply)
+      + dhcp_options_id                      = (known after apply)
+      + enable_dns_hostnames                 = true
+      + enable_dns_support                   = true
+      + enable_network_address_usage_metrics = (known after apply)
+      + id                                   = (known after apply)
+      + instance_tenancy                     = "default"
+      + ipv6_association_id                  = (known after apply)
+      + ipv6_cidr_block                      = (known after apply)
+      + ipv6_cidr_block_network_border_group = (known after apply)
+      + main_route_table_id                  = (known after apply)
+      + network_firewall_association         = (known after apply)
+      + owner_id                             = (known after apply)
+      + region                               = "ap-south-1"
+      + tags                                 = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-vpc"
+          + "Project"     = "techcake"
+        }
+      + tags_all                             = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-vpc"
+          + "Project"     = "techcake"
+        }
+    }
+
+  # module.vpc.aws_vpc_endpoint.s3 will be created
+  + resource "aws_vpc_endpoint" "s3" {
+      + arn                   = (known after apply)
+      + cidr_blocks           = (known after apply)
+      + dns_entry             = (known after apply)
+      + id                    = (known after apply)
+      + ip_address_type       = (known after apply)
+      + network_interface_ids = (known after apply)
+      + owner_id              = (known after apply)
+      + policy                = (known after apply)
+      + prefix_list_id        = (known after apply)
+      + private_dns_enabled   = (known after apply)
+      + region                = "ap-south-1"
+      + requester_managed     = (known after apply)
+      + route_table_ids       = (known after apply)
+      + security_group_ids    = (known after apply)
+      + service_name          = "com.amazonaws.ap-south-1.s3"
+      + service_region        = (known after apply)
+      + state                 = (known after apply)
+      + subnet_ids            = (known after apply)
+      + tags                  = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-s3-endpoint"
+          + "Project"     = "techcake"
+        }
+      + tags_all              = {
+          + "Environment" = "staging"
+          + "Name"        = "techcake-staging-s3-endpoint"
+          + "Project"     = "techcake"
+        }
+      + vpc_endpoint_type     = "Gateway"
+      + vpc_id                = (known after apply)
+
+      + dns_options (known after apply)
+
+      + subnet_configuration (known after apply)
+    }
+
+Plan: 23 to add, 0 to change, 0 to destroy.

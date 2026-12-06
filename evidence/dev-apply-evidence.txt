@@ -1,0 +1,30 @@
+DEV DEPLOYMENT EVIDENCE
+Date: 2026-12-06T06:41:09+00:00
+Source: Terraform state in environments/dev
+Note: Current state verification; not the original apply transcript.
+
+aws_budgets_budget.monthly_cost
+module.elasticache.aws_elasticache_cluster.this
+module.elasticache.aws_elasticache_subnet_group.this
+module.rds.aws_db_instance.this
+module.rds.aws_db_parameter_group.this
+module.rds.aws_db_subnet_group.this
+module.security_groups.aws_security_group.alb
+module.security_groups.aws_security_group.app
+module.security_groups.aws_security_group.cache
+module.security_groups.aws_security_group.data
+module.vpc.data.aws_region.current
+module.vpc.aws_internet_gateway.this
+module.vpc.aws_route_table.private[0]
+module.vpc.aws_route_table.private[1]
+module.vpc.aws_route_table.public
+module.vpc.aws_route_table_association.private[0]
+module.vpc.aws_route_table_association.private[1]
+module.vpc.aws_route_table_association.public[0]
+module.vpc.aws_route_table_association.public[1]
+module.vpc.aws_subnet.private[0]
+module.vpc.aws_subnet.private[1]
+module.vpc.aws_subnet.public[0]
+module.vpc.aws_subnet.public[1]
+module.vpc.aws_vpc.this
+module.vpc.aws_vpc_endpoint.s3
