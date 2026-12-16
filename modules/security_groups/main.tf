@@ -12,13 +12,16 @@ resource "aws_security_group" "alb" {
   }
 
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    description = "Traffic to application tier"
+    from_port   = var.app_port
+    to_port     = var.app_port
+    protocol    = "tcp"
+    cidr_blocks = [var.vpc_cidr]
   }
 
-  tags = merge(var.tags, { Name = "${var.name}-alb-sg" })
+  tags = merge(var.tags, {
+    Name = "${var.name}-alb-sg"
+  })
 }
 
 resource "aws_security_group" "app" {
@@ -35,13 +38,16 @@ resource "aws_security_group" "app" {
   }
 
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    description = "MySQL and Redis traffic within VPC"
+    from_port   = 3306
+    to_port     = 6379
+    protocol    = "tcp"
+    cidr_blocks = [var.vpc_cidr]
   }
 
-  tags = merge(var.tags, { Name = "${var.name}-app-sg" })
+  tags = merge(var.tags, {
+    Name = "${var.name}-app-sg"
+  })
 }
 
 resource "aws_security_group" "data" {
@@ -57,14 +63,9 @@ resource "aws_security_group" "data" {
     security_groups = [aws_security_group.app.id]
   }
 
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  tags = merge(var.tags, { Name = "${var.name}-data-sg" })
+  tags = merge(var.tags, {
+    Name = "${var.name}-data-sg"
+  })
 }
 
 resource "aws_security_group" "cache" {
@@ -80,12 +81,7 @@ resource "aws_security_group" "cache" {
     security_groups = [aws_security_group.app.id]
   }
 
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  tags = merge(var.tags, { Name = "${var.name}-cache-sg" })
+  tags = merge(var.tags, {
+    Name = "${var.name}-cache-sg"
+  })
 }
