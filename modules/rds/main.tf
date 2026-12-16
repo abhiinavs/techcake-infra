@@ -28,6 +28,7 @@ resource "aws_db_instance" "this" {
   identifier                 = var.identifier
   snapshot_identifier        = var.snapshot_identifier
   instance_class             = var.instance_class
+  storage_encrypted          = true
   db_subnet_group_name       = aws_db_subnet_group.this.name
   vpc_security_group_ids     = var.security_group_ids
   parameter_group_name       = aws_db_parameter_group.this.name
