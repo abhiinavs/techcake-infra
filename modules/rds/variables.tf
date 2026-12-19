@@ -4,8 +4,9 @@ variable "identifier" {
 }
 
 variable "snapshot_identifier" {
-  description = "Identifier of the RDS snapshot to restore."
+  description = "Identifier of the RDS snapshot to restore, if available."
   type        = string
+  default     = null
 }
 
 variable "instance_class" {
