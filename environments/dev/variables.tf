@@ -36,8 +36,9 @@ variable "enable_nat_gateway" {
 }
 
 variable "snapshot_identifier" {
-  description = "Existing RDS snapshot to restore."
+  description = "Existing RDS snapshot to restore, if available."
   type        = string
+  default     = null
 }
 
 variable "db_instance_class" {
