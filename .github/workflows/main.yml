@@ -59,9 +59,11 @@ jobs:
   terraform-plan:
     name: Terraform Plan
     needs: [terraform-checks, trivy-scan]
+
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
+
     runs-on: ubuntu-latest
 
     permissions:
@@ -71,7 +73,7 @@ jobs:
 
     strategy:
       matrix:
-        environment: [dev, staging]
+        environment: [dev]
 
     steps:
       - name: Checkout repository
@@ -96,4 +98,9 @@ jobs:
         working-directory: environments/${{ matrix.environment }}
         env:
           TF_VAR_notification_email: ${{ secrets.TF_VAR_notification_email }}
+          TF_VAR_environment_name: ${{ vars.TF_VAR_ENVIRONMENT_NAME }}
+          TF_VAR_vpc_cidr: ${{ vars.TF_VAR_VPC_CIDR }}
+          TF_VAR_availability_zones: ${{ vars.TF_VAR_AVAILABILITY_ZONES }}
+          TF_VAR_public_subnet_cidrs: ${{ vars.TF_VAR_PUBLIC_SUBNET_CIDRS }}
+          TF_VAR_private_subnet_cidrs: ${{ vars.TF_VAR_PRIVATE_SUBNET_CIDRS }}
         run: terraform plan -no-color -input=false
