@@ -95,6 +95,7 @@ jobs:
         run: terraform init
 
       - name: Terraform Plan
+        id: plan
         working-directory: environments/${{ matrix.environment }}
         env:
           TF_VAR_notification_email: ${{ secrets.TF_VAR_notification_email }}
@@ -103,4 +104,69 @@ jobs:
           TF_VAR_availability_zones: ${{ vars.TF_VAR_AVAILABILITY_ZONES }}
           TF_VAR_public_subnet_cidrs: ${{ vars.TF_VAR_PUBLIC_SUBNET_CIDRS }}
           TF_VAR_private_subnet_cidrs: ${{ vars.TF_VAR_PRIVATE_SUBNET_CIDRS }}
-        run: terraform plan -no-color -input=false
+        run: |
+          terraform plan -no-color -input=false -out=tfplan
+
+          terraform show -no-color tfplan > plan.txt
+
+          SUMMARY=$(grep -E '^Plan:|^No changes\.' plan.txt | tail -1 || true)
+
+          if [ -z "$SUMMARY" ]; then
+            SUMMARY="Terraform plan completed. Review the workflow logs."
+          fi
+
+          echo "summary=$SUMMARY" >> "$GITHUB_OUTPUT"
+
+      - name: Install age encryption tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y age
+
+      - name: Encrypt Terraform Plan
+        working-directory: environments/${{ matrix.environment }}
+        env:
+          AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
+        run: |
+          if [ -z "$AGE_RECIPIENT" ]; then
+            echo "AGE_RECIPIENT repository variable is missing."
+            exit 1
+          fi
+
+          age -r "$AGE_RECIPIENT" -o tfplan.age tfplan
+
+          rm -f tfplan
+
+      - name: Upload Encrypted Terraform Plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan-${{ matrix.environment }}-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: environments/${{ matrix.environment }}/tfplan.age
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Comment Terraform Plan Summary
+        uses: actions/github-script@v7
+        env:
+          PLAN_SUMMARY: ${{ steps.plan.outputs.summary }}
+        with:
+          script: |
+            const body = [
+              "## Terraform Plan Summary",
+              "",
+              `**Environment:** dev`,
+              `**Pull Request:** #${context.issue.number}`,
+              `**Commit:** \`${context.payload.pull_request.head.sha}\``,
+              "",
+              `**Result:** ${process.env.PLAN_SUMMARY}`,
+              "",
+              "The saved Terraform plan is encrypted and uploaded as a workflow artifact.",
+              "",
+              "Review the plan before merging."
+            ].join("\n");
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body
+            });
