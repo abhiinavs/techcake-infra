@@ -1,5 +1,6 @@
+
 variable "notification_email" {
-  description = "Email address for AWS Budget alerts"
+  description = "Email address for AWS Budget alerts."
   type        = string
   sensitive   = true
 }
@@ -39,6 +40,12 @@ variable "snapshot_identifier" {
   description = "Existing RDS snapshot to restore, if available."
   type        = string
   default     = null
+}
+
+variable "db_password" {
+  description = "Master password for the dev RDS database."
+  type        = string
+  sensitive   = true
 }
 
 variable "db_instance_class" {
