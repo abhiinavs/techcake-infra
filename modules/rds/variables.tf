@@ -62,12 +62,6 @@ variable "username" {
   default     = "techcake_admin"
 }
 
-variable "password" {
-  description = "Master database password."
-  type        = string
-  sensitive   = true
-}
-
 variable "tags" {
   description = "Tags to apply to RDS resources."
   type        = map(string)
