@@ -36,7 +36,6 @@ module "rds" {
   engine_version      = "8.4"
   db_name             = "techcake"
   username            = "techcake_admin"
-  password            = var.db_password
   subnet_ids          = module.vpc.private_subnet_ids
   security_group_ids  = [module.security_groups.data_security_group_id]
   multi_az            = var.multi_az
