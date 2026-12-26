@@ -317,27 +317,27 @@ jobs:
             core.info(`Completed workflow runs found: ${runs.length}`);
             core.info(`Successful workflow runs found: ${successfulRuns.length}`);
 
+            // Match using the PR head SHA because GitHub may return
+            // empty pull_requests metadata for completed workflow runs.
             const matchingRuns = successfulRuns
               .filter(run =>
-                run.pull_requests?.some(p =>
-                  p.number === pr.number &&
-                  p.head?.sha === pr.head.sha
-                )
+                run.event === "pull_request" &&
+                run.head_sha === pr.head.sha
               )
               .sort((a, b) =>
                 new Date(b.created_at) - new Date(a.created_at)
               );
 
-            core.info(`Successful runs matching PR and head SHA: ${matchingRuns.length}`);
+            core.info(`Successful runs matching PR head SHA: ${matchingRuns.length}`);
 
             if (matchingRuns.length === 0) {
               core.warning(
-                "No successful workflow run matched the merged PR number and head SHA."
+                "No successful pull_request workflow run matched the merged PR head SHA."
               );
 
               for (const run of successfulRuns.slice(0, 10)) {
                 core.info(
-                  `Run ${run.id}: head_sha=${run.head_sha}, PR metadata=${JSON.stringify(run.pull_requests || [])}`
+                  `Run ${run.id}: event=${run.event}, head_sha=${run.head_sha}, branch=${run.head_branch}, PR metadata=${JSON.stringify(run.pull_requests || [])}`
                 );
               }
             }
@@ -348,7 +348,6 @@ jobs:
               try {
                 core.info(`Checking candidate workflow run: ${run.id}`);
 
-                // IMPORTANT: Use pr.head.sha, not pr.head_sha.
                 const plannedCommit = await github.rest.repos.getCommit({
                   owner,
                   repo,
