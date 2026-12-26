@@ -237,25 +237,42 @@ jobs:
             const { owner, repo } = context.repo;
             const mergeSha = context.sha;
 
-            const associated = await github.rest.repos.listPullRequestsAssociatedWithCommit({
-              owner,
-              repo,
-              commit_sha: mergeSha
-            });
-
-            const pr = associated.data.find(p =>
-              p.merged && p.merge_commit_sha === mergeSha
-            );
-
-            if (!pr) {
-              throw new Error("No merged PR found for this commit. Apply blocked.");
-            }
-
             const mergeCommit = await github.rest.repos.getCommit({
               owner,
               repo,
               ref: mergeSha
             });
+
+            const message = mergeCommit.data.commit.message;
+            const match = message.match(/Merge pull request #(\d+)\b/);
+
+            if (!match) {
+              throw new Error(
+                `Cannot identify a PR number from merge commit ${mergeSha}. Apply blocked.`
+              );
+            }
+
+            const prNumber = Number(match[1]);
+
+            const { data: pr } = await github.rest.pulls.get({
+              owner,
+              repo,
+              pull_number: prNumber
+            });
+
+            if (
+              !pr.merged_at ||
+              pr.base.ref !== "main" ||
+              pr.merge_commit_sha !== mergeSha
+            ) {
+              throw new Error(
+                `PR #${prNumber} is not the verified merge for ${mergeSha}. Apply blocked.`
+              );
+            }
+
+            core.info(`Verified merged PR #${pr.number}`);
+            core.info(`Merge commit: ${mergeSha}`);
+            core.info(`PR head SHA: ${pr.head.sha}`);
 
             const runs = await github.paginate(
               github.rest.actions.listWorkflowRuns,
@@ -314,7 +331,8 @@ jobs:
 
                 const hasBothArtifacts = requiredArtifacts.every(name =>
                   artifacts.some(artifact =>
-                    artifact.name === name && !artifact.expired
+                    artifact.name === name &&
+                    !artifact.expired
                   )
                 );
 
@@ -341,7 +359,6 @@ jobs:
             core.setOutput("pr_head_sha", pr.head.sha);
             core.setOutput("plan_commit_sha", selectedRun.head_sha);
 
-            core.info(`Verified PR #${pr.number}`);
             core.info(`Selected plan run: ${selectedRun.id}`);
             core.info(`PR head SHA: ${pr.head.sha}`);
             core.info(`Plan commit SHA: ${selectedRun.head_sha}`);
