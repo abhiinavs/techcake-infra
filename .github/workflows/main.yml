@@ -99,7 +99,7 @@ jobs:
         id: plan
         working-directory: environments/${{ matrix.environment }}
         env:
-          TF_VAR_notification_email: ${{ secrets.TF_VAR_NOTIFICATION_EMAIL }}
+          TF_VAR_notification_email: ${{ vars.TF_VAR_NOTIFICATION_EMAIL }}
           TF_VAR_environment_name: ${{ matrix.environment }}
           TF_VAR_vpc_cidr: ${{ vars.TF_VAR_VPC_CIDR }}
           TF_VAR_availability_zones: ${{ vars.TF_VAR_AVAILABILITY_ZONES }}
