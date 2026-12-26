@@ -36,12 +36,6 @@ variable "snapshot_identifier" {
   default     = null
 }
 
-variable "db_password" {
-  description = "Master password for the staging RDS database."
-  type        = string
-  sensitive   = true
-}
-
 variable "db_instance_class" {
   description = "RDS instance class."
   type        = string
