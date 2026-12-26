@@ -1,10 +1,11 @@
+
 variable "identifier" {
-  description = "Identifier for the restored RDS instance."
+  description = "Identifier for the RDS instance."
   type        = string
 }
 
 variable "snapshot_identifier" {
-  description = "Identifier of the RDS snapshot to restore, if available."
+  description = "Optional RDS snapshot to restore. Null creates a new database."
   type        = string
   default     = null
 }
@@ -41,6 +42,30 @@ variable "parameter_group_family" {
   description = "Parameter group family matching the database engine version."
   type        = string
   default     = "mysql8.4"
+}
+
+variable "engine_version" {
+  description = "MySQL engine version."
+  type        = string
+  default     = "8.4"
+}
+
+variable "db_name" {
+  description = "Initial database name."
+  type        = string
+  default     = "techcake"
+}
+
+variable "username" {
+  description = "Master database username."
+  type        = string
+  default     = "techcake_admin"
+}
+
+variable "password" {
+  description = "Master database password."
+  type        = string
+  sensitive   = true
 }
 
 variable "tags" {
