@@ -317,8 +317,7 @@ jobs:
             core.info(`Completed workflow runs found: ${runs.length}`);
             core.info(`Successful workflow runs found: ${successfulRuns.length}`);
 
-            // Match using the PR head SHA because GitHub may return
-            // empty pull_requests metadata for completed workflow runs.
+            // Corrected: use event and head_sha rather than pull_requests metadata.
             const matchingRuns = successfulRuns
               .filter(run =>
                 run.event === "pull_request" &&
