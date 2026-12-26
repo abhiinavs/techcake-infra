@@ -1,4 +1,3 @@
-
 variable "environment_name" {
   description = "Environment name."
   type        = string
@@ -31,9 +30,8 @@ variable "enable_nat_gateway" {
 }
 
 variable "snapshot_identifier" {
-  description = "Optional RDS snapshot to restore. Null creates a new database."
+  description = "Existing RDS snapshot to restore."
   type        = string
-  default     = null
 }
 
 variable "db_instance_class" {
