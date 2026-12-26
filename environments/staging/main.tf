@@ -1,4 +1,3 @@
-
 locals {
   common_tags = {
     Project     = "techcake"
@@ -33,9 +32,6 @@ module "rds" {
   identifier          = "techcake-${var.environment_name}-db"
   snapshot_identifier = var.snapshot_identifier
   instance_class      = var.db_instance_class
-  engine_version      = "8.4"
-  db_name             = "techcake"
-  username            = "techcake_admin"
   subnet_ids          = module.vpc.private_subnet_ids
   security_group_ids  = [module.security_groups.data_security_group_id]
   multi_az            = var.multi_az
