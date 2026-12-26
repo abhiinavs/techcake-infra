@@ -42,6 +42,7 @@ resource "aws_db_instance" "this" {
   apply_immediately           = true
   auto_minor_version_upgrade  = false
   copy_tags_to_snapshot       = true
+  skip_final_snapshot         = false
   manage_master_user_password = true
 
   tags = merge(var.tags, {
