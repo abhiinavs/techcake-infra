@@ -1,3 +1,4 @@
+
 resource "aws_budgets_budget" "monthly_cost" {
   name              = "techcake-monthly-budget"
   budget_type       = "COST"
@@ -62,12 +63,13 @@ module "security_groups" {
 module "rds" {
   source = "../../modules/rds"
 
-  identifier          = "techcake-${var.environment_name}-db"
-  snapshot_identifier = var.snapshot_identifier
-  instance_class      = var.db_instance_class
-  subnet_ids          = module.vpc.private_subnet_ids
-  security_group_ids  = [module.security_groups.data_security_group_id]
-  multi_az            = var.multi_az
+  identifier               = "techcake-${var.environment_name}-db"
+  snapshot_identifier      = var.snapshot_identifier
+  instance_class           = var.db_instance_class
+  backup_retention_period  = 1
+  subnet_ids               = module.vpc.private_subnet_ids
+  security_group_ids       = [module.security_groups.data_security_group_id]
+  multi_az                 = var.multi_az
 
   tags = local.common_tags
 }
