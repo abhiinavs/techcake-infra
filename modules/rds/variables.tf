@@ -48,3 +48,21 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "engine" {
+  description = "Database engine."
+  type        = string
+  default     = "mysql"
+}
+
+variable "allocated_storage" {
+  description = "Allocated database storage in GB."
+  type        = number
+  default     = 20
+}
+
+variable "username" {
+  description = "Master username for the database."
+  type        = string
+  default     = "admin"
+}
