@@ -323,7 +323,7 @@ jobs:
                 const plannedCommit = await github.rest.repos.getCommit({
                   owner,
                   repo,
-                  ref: pr.head_sha
+                  ref: pr.head.sha
                 });
 
                 if (
