@@ -79,21 +79,21 @@ jobs:
         environment: [dev, staging]
 
     steps:
-      - name: Checkout repository
+      - name: Checkout PR merge commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
 
       - name: Verify checked-out commit
         env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
 
           ACTUAL_SHA=$(git rev-parse HEAD)
 
           if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
-            echo "Checked-out commit does not match PR head."
+            echo "Checked-out commit does not match the expected PR merge commit."
             exit 1
           fi
 
@@ -157,15 +157,16 @@ jobs:
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PLAN_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
           ENVIRONMENT_NAME: ${{ matrix.environment }}
           WORKFLOW_RUN_ID: ${{ github.run_id }}
+          EXPECTED_PLAN_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
 
           ACTUAL_SHA=$(git rev-parse HEAD)
+          PLAN_TREE_SHA=$(git rev-parse 'HEAD^{tree}')
 
-          if [ "$ACTUAL_SHA" != "$PLAN_COMMIT_SHA" ]; then
+          if [ "$ACTUAL_SHA" != "$EXPECTED_PLAN_SHA" ]; then
             echo "Plan source commit verification failed."
             exit 1
           fi
@@ -173,10 +174,14 @@ jobs:
           cat > plan-manifest.txt <<EOF
           PR_NUMBER=${PR_NUMBER}
           PR_HEAD_SHA=${PR_HEAD_SHA}
-          PLAN_COMMIT_SHA=${PLAN_COMMIT_SHA}
+          PLAN_COMMIT_SHA=${ACTUAL_SHA}
+          PLAN_TREE_SHA=${PLAN_TREE_SHA}
           ENVIRONMENT=${ENVIRONMENT_NAME}
           WORKFLOW_RUN_ID=${WORKFLOW_RUN_ID}
           EOF
+
+          echo "Plan commit: ${ACTUAL_SHA}"
+          echo "Plan tree: ${PLAN_TREE_SHA}"
 
       - name: Encrypt Terraform Plan
         working-directory: environments/${{ matrix.environment }}
@@ -215,7 +220,8 @@ jobs:
               "",
               `**Environment:** ${process.env.ENVIRONMENT_NAME}`,
               `**Pull Request:** #${context.issue.number}`,
-              `**Commit:** \`${context.payload.pull_request.head.sha}\``,
+              `**PR Head Commit:** \`${context.payload.pull_request.head.sha}\``,
+              `**Plan Commit:** \`${context.sha}\``,
               "",
               `**Result:** ${process.env.PLAN_SUMMARY}`,
               "",
@@ -248,7 +254,7 @@ jobs:
       plan_run_id: ${{ steps.find.outputs.plan_run_id }}
       pr_number: ${{ steps.find.outputs.pr_number }}
       pr_head_sha: ${{ steps.find.outputs.pr_head_sha }}
-      plan_commit_sha: ${{ steps.find.outputs.plan_commit_sha }}
+      plan_tree_sha: ${{ steps.find.outputs.plan_tree_sha }}
 
     steps:
       - name: Find merged PR and matching plan artifacts
@@ -298,6 +304,10 @@ jobs:
             core.info(`PR head SHA: ${pr.head.sha}`);
             core.info(`Merge commit SHA: ${mergeSha}`);
 
+            const mergedTree = mergeCommit.data.commit.tree.sha;
+
+            core.info(`Merged commit tree: ${mergedTree}`);
+
             const runs = await github.paginate(
               github.rest.actions.listWorkflowRuns,
               {
@@ -317,7 +327,6 @@ jobs:
             core.info(`Completed workflow runs found: ${runs.length}`);
             core.info(`Successful workflow runs found: ${successfulRuns.length}`);
 
-            // Corrected: use event and head_sha rather than pull_requests metadata.
             const matchingRuns = successfulRuns
               .filter(run =>
                 run.event === "pull_request" &&
@@ -329,42 +338,11 @@ jobs:
 
             core.info(`Successful runs matching PR head SHA: ${matchingRuns.length}`);
 
-            if (matchingRuns.length === 0) {
-              core.warning(
-                "No successful pull_request workflow run matched the merged PR head SHA."
-              );
-
-              for (const run of successfulRuns.slice(0, 10)) {
-                core.info(
-                  `Run ${run.id}: event=${run.event}, head_sha=${run.head_sha}, branch=${run.head_branch}, PR metadata=${JSON.stringify(run.pull_requests || [])}`
-                );
-              }
-            }
-
             let selectedRun = null;
 
             for (const run of matchingRuns) {
               try {
                 core.info(`Checking candidate workflow run: ${run.id}`);
-
-                const plannedCommit = await github.rest.repos.getCommit({
-                  owner,
-                  repo,
-                  ref: pr.head.sha
-                });
-
-                const plannedTree = plannedCommit.data.commit.tree.sha;
-                const mergedTree = mergeCommit.data.commit.tree.sha;
-
-                core.info(`Candidate run ${run.id} planned tree: ${plannedTree}`);
-                core.info(`Merge commit tree: ${mergedTree}`);
-
-                if (plannedTree !== mergedTree) {
-                  core.warning(
-                    `Run ${run.id} rejected: planned tree does not match merged tree.`
-                  );
-                  continue;
-                }
 
                 const artifacts = await github.paginate(
                   github.rest.actions.listWorkflowRunArtifacts,
@@ -400,7 +378,7 @@ jobs:
                 }
 
                 selectedRun = run;
-                core.info(`Selected verified plan run: ${run.id}`);
+                core.info(`Selected candidate plan run: ${run.id}`);
                 break;
 
               } catch (error) {
@@ -410,18 +388,19 @@ jobs:
 
             if (!selectedRun) {
               throw new Error(
-                "No successful PR run has the exact merged tree and both valid plan artifacts. Apply blocked."
+                "No successful PR run has both valid plan artifacts. Apply blocked."
               );
             }
 
             core.setOutput("plan_run_id", String(selectedRun.id));
             core.setOutput("pr_number", String(pr.number));
             core.setOutput("pr_head_sha", pr.head.sha);
-            core.setOutput("plan_commit_sha", pr.head.sha);
+            core.setOutput("plan_tree_sha", mergedTree);
 
             core.info(`Verified PR #${pr.number}`);
             core.info(`Selected plan run: ${selectedRun.id}`);
             core.info(`PR head SHA: ${pr.head.sha}`);
+            core.info(`Expected merged tree: ${mergedTree}`);
 
   terraform-apply:
     name: Terraform Apply (${{ matrix.environment }})
@@ -491,7 +470,7 @@ jobs:
         env:
           EXPECTED_PR: ${{ needs.find-approved-plan.outputs.pr_number }}
           EXPECTED_HEAD_SHA: ${{ needs.find-approved-plan.outputs.pr_head_sha }}
-          EXPECTED_COMMIT_SHA: ${{ needs.find-approved-plan.outputs.plan_commit_sha }}
+          EXPECTED_TREE_SHA: ${{ needs.find-approved-plan.outputs.plan_tree_sha }}
           EXPECTED_RUN_ID: ${{ needs.find-approved-plan.outputs.plan_run_id }}
           EXPECTED_ENVIRONMENT: ${{ matrix.environment }}
         run: |
@@ -502,7 +481,7 @@ jobs:
 
           grep -Fx "PR_NUMBER=$EXPECTED_PR" plan-manifest.txt
           grep -Fx "PR_HEAD_SHA=$EXPECTED_HEAD_SHA" plan-manifest.txt
-          grep -Fx "PLAN_COMMIT_SHA=$EXPECTED_COMMIT_SHA" plan-manifest.txt
+          grep -Fx "PLAN_TREE_SHA=$EXPECTED_TREE_SHA" plan-manifest.txt
           grep -Fx "ENVIRONMENT=$EXPECTED_ENVIRONMENT" plan-manifest.txt
           grep -Fx "WORKFLOW_RUN_ID=$EXPECTED_RUN_ID" plan-manifest.txt
 
