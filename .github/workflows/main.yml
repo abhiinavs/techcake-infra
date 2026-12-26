@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
 
     strategy:
+      fail-fast: true
       matrix:
         environment: [dev, staging]
 
@@ -73,6 +74,7 @@ jobs:
       pull-requests: write
 
     strategy:
+      fail-fast: true
       matrix:
         environment: [dev, staging]
 
@@ -106,6 +108,8 @@ jobs:
           TF_VAR_public_subnet_cidrs: ${{ vars.TF_VAR_PUBLIC_SUBNET_CIDRS }}
           TF_VAR_private_subnet_cidrs: ${{ vars.TF_VAR_PRIVATE_SUBNET_CIDRS }}
         run: |
+          set -euo pipefail
+
           terraform plan -no-color -input=false -out=tfplan
           terraform show -no-color tfplan > plan.txt
 
@@ -119,6 +123,8 @@ jobs:
 
       - name: Install age encryption tool
         run: |
+          set -euo pipefail
+
           AGE_VERSION="1.4.0"
           AGE_FILE="age-v${AGE_VERSION}-linux-amd64.tar.gz"
 
@@ -133,13 +139,21 @@ jobs:
 
       - name: Create Plan Verification File
         working-directory: environments/${{ matrix.environment }}
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PLAN_COMMIT_SHA: ${{ github.sha }}
+          ENVIRONMENT_NAME: ${{ matrix.environment }}
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
         run: |
+          set -euo pipefail
+
           cat > plan-manifest.txt <<EOF
-          PR_NUMBER=${{ github.event.pull_request.number }}
-          PR_HEAD_SHA=${{ github.event.pull_request.head.sha }}
-          PLAN_COMMIT_SHA=${{ github.sha }}
-          ENVIRONMENT=${{ matrix.environment }}
-          WORKFLOW_RUN_ID=${{ github.run_id }}
+          PR_NUMBER=${PR_NUMBER}
+          PR_HEAD_SHA=${PR_HEAD_SHA}
+          PLAN_COMMIT_SHA=${PLAN_COMMIT_SHA}
+          ENVIRONMENT=${ENVIRONMENT_NAME}
+          WORKFLOW_RUN_ID=${WORKFLOW_RUN_ID}
           EOF
 
       - name: Encrypt Terraform Plan
@@ -147,6 +161,8 @@ jobs:
         env:
           AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
         run: |
+          set -euo pipefail
+
           if [ -z "$AGE_RECIPIENT" ]; then
             echo "AGE_RECIPIENT repository variable is missing."
             exit 1
@@ -232,7 +248,9 @@ jobs:
             );
 
             if (!pr) {
-              throw new Error("No merged PR was found for this main-branch commit.");
+              throw new Error(
+                "No merged PR was found for this main-branch commit. Apply is blocked."
+              );
             }
 
             const mergeCommit = await github.rest.repos.getCommit({
@@ -241,16 +259,19 @@ jobs:
               ref: mergeSha
             });
 
-            const runs = await github.rest.actions.listWorkflowRuns({
-              owner,
-              repo,
-              workflow_id: "main.yml",
-              event: "pull_request",
-              status: "completed",
-              per_page: 100
-            });
+            const runs = await github.paginate(
+              github.rest.actions.listWorkflowRuns,
+              {
+                owner,
+                repo,
+                workflow_id: "main.yml",
+                event: "pull_request",
+                status: "completed",
+                per_page: 100
+              }
+            );
 
-            const matchingRuns = runs.data.workflow_runs.filter(r =>
+            const matchingRuns = runs.filter(r =>
               r.conclusion === "success" &&
               r.pull_requests?.some(p =>
                 p.number === pr.number &&
@@ -278,28 +299,31 @@ jobs:
 
             if (!successfulRun) {
               throw new Error(
-                "No successful PR plan was found for the exact merged file tree."
+                "No successful PR plan was found for the exact merged file tree. Apply is blocked."
               );
             }
 
-            const artifacts = await github.rest.actions.listWorkflowRunArtifacts({
-              owner,
-              repo,
-              run_id: successfulRun.id,
-              per_page: 100
-            });
+            const artifacts = await github.paginate(
+              github.rest.actions.listWorkflowRunArtifacts,
+              {
+                owner,
+                repo,
+                run_id: successfulRun.id,
+                per_page: 100
+              }
+            );
 
             for (const environment of ["dev", "staging"]) {
               const expectedName =
                 `terraform-plan-${environment}-${pr.number}-${pr.head.sha}`;
 
-              const artifact = artifacts.data.artifacts.find(a =>
+              const artifact = artifacts.find(a =>
                 a.name === expectedName && !a.expired
               );
 
               if (!artifact) {
                 throw new Error(
-                  `Missing or expired plan artifact: ${expectedName}`
+                  `Missing or expired plan artifact: ${expectedName}. Apply is blocked.`
                 );
               }
             }
@@ -321,7 +345,8 @@ jobs:
 
     runs-on: ubuntu-latest
 
-    environment: aws-apply
+    environment:
+      name: aws-apply
 
     permissions:
       contents: read
@@ -329,6 +354,7 @@ jobs:
       actions: read
 
     strategy:
+      fail-fast: true
       matrix:
         environment: [dev, staging]
 
@@ -351,6 +377,8 @@ jobs:
 
       - name: Install age encryption tool
         run: |
+          set -euo pipefail
+
           AGE_VERSION="1.4.0"
           AGE_FILE="age-v${AGE_VERSION}-linux-amd64.tar.gz"
 
@@ -360,6 +388,8 @@ jobs:
 
           tar -xzf "$AGE_FILE"
           sudo install -m 755 age/age /usr/local/bin/age
+
+          age --version
 
       - name: Download exact encrypted plan
         uses: actions/download-artifact@v4
@@ -379,6 +409,8 @@ jobs:
           EXPECTED_RUN_ID: ${{ needs.find-approved-plan.outputs.plan_run_id }}
           EXPECTED_ENVIRONMENT: ${{ matrix.environment }}
         run: |
+          set -euo pipefail
+
           test -f plan-manifest.txt
           test -f tfplan.age
 
@@ -393,6 +425,8 @@ jobs:
         env:
           AGE_IDENTITY: ${{ secrets.AGE_IDENTITY }}
         run: |
+          set -euo pipefail
+
           if [ -z "$AGE_IDENTITY" ]; then
             echo "AGE_IDENTITY secret is missing."
             exit 1
