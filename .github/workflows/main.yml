@@ -259,6 +259,8 @@ jobs:
             const { owner, repo } = context.repo;
             const mergeSha = context.sha;
 
+            core.info(`Checking merge commit: ${mergeSha}`);
+
             const mergeCommit = await github.rest.repos.getCommit({
               owner,
               repo,
@@ -292,6 +294,10 @@ jobs:
               );
             }
 
+            core.info(`Verified merged PR: #${pr.number}`);
+            core.info(`PR head SHA: ${pr.head.sha}`);
+            core.info(`Merge commit SHA: ${mergeSha}`);
+
             const runs = await github.paginate(
               github.rest.actions.listWorkflowRuns,
               {
@@ -304,9 +310,15 @@ jobs:
               }
             );
 
-            const matchingRuns = runs
+            const successfulRuns = runs.filter(
+              run => run.conclusion === "success"
+            );
+
+            core.info(`Completed workflow runs found: ${runs.length}`);
+            core.info(`Successful workflow runs found: ${successfulRuns.length}`);
+
+            const matchingRuns = successfulRuns
               .filter(run =>
-                run.conclusion === "success" &&
                 run.pull_requests?.some(p =>
                   p.number === pr.number &&
                   p.head?.sha === pr.head.sha
@@ -316,20 +328,43 @@ jobs:
                 new Date(b.created_at) - new Date(a.created_at)
               );
 
+            core.info(`Successful runs matching PR and head SHA: ${matchingRuns.length}`);
+
+            if (matchingRuns.length === 0) {
+              core.warning(
+                "No successful workflow run matched the merged PR number and head SHA."
+              );
+
+              for (const run of successfulRuns.slice(0, 10)) {
+                core.info(
+                  `Run ${run.id}: head_sha=${run.head_sha}, PR metadata=${JSON.stringify(run.pull_requests || [])}`
+                );
+              }
+            }
+
             let selectedRun = null;
 
             for (const run of matchingRuns) {
               try {
+                core.info(`Checking candidate workflow run: ${run.id}`);
+
+                // IMPORTANT: Use pr.head.sha, not pr.head_sha.
                 const plannedCommit = await github.rest.repos.getCommit({
                   owner,
                   repo,
-                  ref: pr.head_sha
+                  ref: pr.head.sha
                 });
 
-                if (
-                  plannedCommit.data.commit.tree.sha !==
-                  mergeCommit.data.commit.tree.sha
-                ) {
+                const plannedTree = plannedCommit.data.commit.tree.sha;
+                const mergedTree = mergeCommit.data.commit.tree.sha;
+
+                core.info(`Candidate run ${run.id} planned tree: ${plannedTree}`);
+                core.info(`Merge commit tree: ${mergedTree}`);
+
+                if (plannedTree !== mergedTree) {
+                  core.warning(
+                    `Run ${run.id} rejected: planned tree does not match merged tree.`
+                  );
                   continue;
                 }
 
@@ -347,6 +382,10 @@ jobs:
                   `terraform-plan-${environment}-${pr.number}-${pr.head.sha}`
                 );
 
+                core.info(
+                  `Artifacts for run ${run.id}: ${artifacts.map(a => a.name).join(", ")}`
+                );
+
                 const hasBothArtifacts = requiredArtifacts.every(name =>
                   artifacts.some(artifact =>
                     artifact.name === name &&
@@ -356,10 +395,14 @@ jobs:
                 );
 
                 if (!hasBothArtifacts) {
+                  core.warning(
+                    `Run ${run.id} rejected: one or both required plan artifacts are missing or expired.`
+                  );
                   continue;
                 }
 
                 selectedRun = run;
+                core.info(`Selected verified plan run: ${run.id}`);
                 break;
 
               } catch (error) {
