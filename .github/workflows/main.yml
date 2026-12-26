@@ -1,4 +1,236 @@
 
+name: Terraform CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  terraform-checks:
+    name: Terraform Format and Validate
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: true
+      matrix:
+        environment: [dev, staging]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.11.4
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init
+        working-directory: environments/${{ matrix.environment }}
+        run: terraform init -backend=false
+
+      - name: Terraform Validate
+        working-directory: environments/${{ matrix.environment }}
+        run: terraform validate
+
+  trivy-scan:
+    name: Trivy Terraform Security Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: 1
+
+  terraform-plan:
+    name: Terraform Plan (${{ matrix.environment }})
+    needs: [terraform-checks, trivy-scan]
+
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+
+    strategy:
+      fail-fast: true
+      matrix:
+        environment: [dev, staging]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Verify checked-out commit
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          ACTUAL_SHA=$(git rev-parse HEAD)
+
+          if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+            echo "Checked-out commit does not match PR head."
+            exit 1
+          fi
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.11.4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::507806456392:role/GitHubTerraformPlanRole
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Terraform Init
+        working-directory: environments/${{ matrix.environment }}
+        run: terraform init
+
+      - name: Terraform Plan
+        id: plan
+        working-directory: environments/${{ matrix.environment }}
+        env:
+          TF_VAR_notification_email: ${{ vars.TF_VAR_NOTIFICATION_EMAIL }}
+          TF_VAR_environment_name: ${{ matrix.environment }}
+          TF_VAR_vpc_cidr: ${{ vars.TF_VAR_VPC_CIDR }}
+          TF_VAR_availability_zones: ${{ vars.TF_VAR_AVAILABILITY_ZONES }}
+          TF_VAR_public_subnet_cidrs: ${{ vars.TF_VAR_PUBLIC_SUBNET_CIDRS }}
+          TF_VAR_private_subnet_cidrs: ${{ vars.TF_VAR_PRIVATE_SUBNET_CIDRS }}
+        run: |
+          set -euo pipefail
+
+          terraform plan -no-color -input=false -out=tfplan
+          terraform show -no-color tfplan > plan.txt
+
+          SUMMARY=$(grep -E '^Plan:|^No changes\.' plan.txt | tail -1 || true)
+
+          if [ -z "$SUMMARY" ]; then
+            SUMMARY="Terraform plan completed. Review workflow logs."
+          fi
+
+          echo "summary=$SUMMARY" >> "$GITHUB_OUTPUT"
+
+      - name: Install age encryption tool
+        run: |
+          set -euo pipefail
+
+          AGE_VERSION="1.4.0"
+          AGE_FILE="age-v${AGE_VERSION}-linux-amd64.tar.gz"
+
+          curl -fsSLO "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/${AGE_FILE}"
+
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  ${AGE_FILE}" | sha256sum -c -
+
+          tar -xzf "$AGE_FILE"
+          sudo install -m 755 age/age /usr/local/bin/age
+
+          age --version
+
+      - name: Create Plan Verification File
+        working-directory: environments/${{ matrix.environment }}
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PLAN_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          ENVIRONMENT_NAME: ${{ matrix.environment }}
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          ACTUAL_SHA=$(git rev-parse HEAD)
+
+          if [ "$ACTUAL_SHA" != "$PLAN_COMMIT_SHA" ]; then
+            echo "Plan source commit verification failed."
+            exit 1
+          fi
+
+          cat > plan-manifest.txt <<EOF
+          PR_NUMBER=${PR_NUMBER}
+          PR_HEAD_SHA=${PR_HEAD_SHA}
+          PLAN_COMMIT_SHA=${PLAN_COMMIT_SHA}
+          ENVIRONMENT=${ENVIRONMENT_NAME}
+          WORKFLOW_RUN_ID=${WORKFLOW_RUN_ID}
+          EOF
+
+      - name: Encrypt Terraform Plan
+        working-directory: environments/${{ matrix.environment }}
+        env:
+          AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$AGE_RECIPIENT" ]; then
+            echo "AGE_RECIPIENT repository variable is missing."
+            exit 1
+          fi
+
+          age -r "$AGE_RECIPIENT" -o tfplan.age tfplan
+          rm -f tfplan
+
+      - name: Upload Encrypted Terraform Plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan-${{ matrix.environment }}-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: |
+            environments/${{ matrix.environment }}/tfplan.age
+            environments/${{ matrix.environment }}/plan-manifest.txt
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Comment Terraform Plan Summary
+        uses: actions/github-script@v7
+        env:
+          PLAN_SUMMARY: ${{ steps.plan.outputs.summary }}
+          ENVIRONMENT_NAME: ${{ matrix.environment }}
+        with:
+          script: |
+            const body = [
+              "## Terraform Plan Summary",
+              "",
+              `**Environment:** ${process.env.ENVIRONMENT_NAME}`,
+              `**Pull Request:** #${context.issue.number}`,
+              `**Commit:** \`${context.payload.pull_request.head.sha}\``,
+              "",
+              `**Result:** ${process.env.PLAN_SUMMARY}`,
+              "",
+              "The saved Terraform plan is encrypted and uploaded as a workflow artifact.",
+              "",
+              "Review the plan before merging."
+            ].join("\n");
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body
+            });
+
   find-approved-plan:
     name: Find Merged PR Plan
     needs: [terraform-checks, trivy-scan]
@@ -40,7 +272,7 @@
 
             if (!match) {
               throw new Error(
-                `Cannot identify PR number from merge commit ${mergeSha}. Apply blocked.`
+                `Cannot identify a PR number from merge commit ${mergeSha}. Apply blocked.`
               );
             }
 
@@ -62,8 +294,9 @@
               );
             }
 
-            core.info(`Verified merged PR #${prNumber}`);
+            core.info(`Verified merged PR: #${pr.number}`);
             core.info(`PR head SHA: ${pr.head.sha}`);
+            core.info(`Merge commit SHA: ${mergeSha}`);
 
             const runs = await github.paginate(
               github.rest.actions.listWorkflowRuns,
@@ -77,9 +310,15 @@
               }
             );
 
-            const matchingRuns = runs
+            const successfulRuns = runs.filter(
+              run => run.conclusion === "success"
+            );
+
+            core.info(`Completed workflow runs found: ${runs.length}`);
+            core.info(`Successful workflow runs found: ${successfulRuns.length}`);
+
+            const matchingRuns = successfulRuns
               .filter(run =>
-                run.conclusion === "success" &&
                 run.pull_requests?.some(p =>
                   p.number === pr.number &&
                   p.head?.sha === pr.head.sha
@@ -89,40 +328,46 @@
                 new Date(b.created_at) - new Date(a.created_at)
               );
 
-            core.info(`Matching successful PR runs: ${matchingRuns.length}`);
+            core.info(`Successful runs matching PR and head SHA: ${matchingRuns.length}`);
 
             if (matchingRuns.length === 0) {
-              throw new Error(
-                `No successful workflow run found for PR #${prNumber} and head ${pr.head.sha}. Apply blocked.`
+              core.warning(
+                "No successful workflow run matched the merged PR number and head SHA."
               );
-            }
 
-            // The plan workflow explicitly checks out pr.head.sha.
-            // Compare that exact source tree with the merged commit tree.
-            const plannedCommit = await github.rest.repos.getCommit({
-              owner,
-              repo,
-              ref: pr.head.sha
-            });
-
-            const plannedTree = plannedCommit.data.commit.tree.sha;
-            const mergedTree = mergeCommit.data.commit.tree.sha;
-
-            core.info(`Planned source tree: ${plannedTree}`);
-            core.info(`Merged source tree: ${mergedTree}`);
-
-            if (plannedTree !== mergedTree) {
-              throw new Error(
-                "PR source tree does not match merged commit tree. Apply blocked."
-              );
+              for (const run of successfulRuns.slice(0, 10)) {
+                core.info(
+                  `Run ${run.id}: head_sha=${run.head_sha}, PR metadata=${JSON.stringify(run.pull_requests || [])}`
+                );
+              }
             }
 
             let selectedRun = null;
 
             for (const run of matchingRuns) {
-              core.info(`Checking workflow run ${run.id}`);
-
               try {
+                core.info(`Checking candidate workflow run: ${run.id}`);
+
+                // IMPORTANT: Use pr.head.sha, not pr.head_sha.
+                const plannedCommit = await github.rest.repos.getCommit({
+                  owner,
+                  repo,
+                  ref: pr.head.sha
+                });
+
+                const plannedTree = plannedCommit.data.commit.tree.sha;
+                const mergedTree = mergeCommit.data.commit.tree.sha;
+
+                core.info(`Candidate run ${run.id} planned tree: ${plannedTree}`);
+                core.info(`Merge commit tree: ${mergedTree}`);
+
+                if (plannedTree !== mergedTree) {
+                  core.warning(
+                    `Run ${run.id} rejected: planned tree does not match merged tree.`
+                  );
+                  continue;
+                }
+
                 const artifacts = await github.paginate(
                   github.rest.actions.listWorkflowRunArtifacts,
                   {
@@ -137,41 +382,37 @@
                   `terraform-plan-${environment}-${pr.number}-${pr.head.sha}`
                 );
 
-                const hasBothArtifacts = requiredArtifacts.every(name => {
-                  const artifact = artifacts.find(item =>
-                    item.name === name &&
-                    !item.expired &&
-                    new Date(item.expires_at) > new Date()
-                  );
+                core.info(
+                  `Artifacts for run ${run.id}: ${artifacts.map(a => a.name).join(", ")}`
+                );
 
-                  if (!artifact) {
-                    core.warning(
-                      `Required artifact missing, expired, or unavailable: ${name}`
-                    );
-                    return false;
-                  }
-
-                  core.info(`Verified artifact: ${name}`);
-                  return true;
-                });
+                const hasBothArtifacts = requiredArtifacts.every(name =>
+                  artifacts.some(artifact =>
+                    artifact.name === name &&
+                    !artifact.expired &&
+                    new Date(artifact.expires_at) > new Date()
+                  )
+                );
 
                 if (!hasBothArtifacts) {
+                  core.warning(
+                    `Run ${run.id} rejected: one or both required plan artifacts are missing or expired.`
+                  );
                   continue;
                 }
 
                 selectedRun = run;
+                core.info(`Selected verified plan run: ${run.id}`);
                 break;
 
               } catch (error) {
-                core.warning(
-                  `Skipping workflow run ${run.id}: ${error.message}`
-                );
+                core.warning(`Skipping run ${run.id}: ${error.message}`);
               }
             }
 
             if (!selectedRun) {
               throw new Error(
-                "No successful PR run contains both valid encrypted plan artifacts. Apply blocked."
+                "No successful PR run has the exact merged tree and both valid plan artifacts. Apply blocked."
               );
             }
 
@@ -180,7 +421,116 @@
             core.setOutput("pr_head_sha", pr.head.sha);
             core.setOutput("plan_commit_sha", pr.head.sha);
 
-            core.info("Saved Terraform plans successfully verified.");
-            core.info(`Verified PR: #${pr.number}`);
-            core.info(`Selected workflow run: ${selectedRun.id}`);
-            core.info(`Verified PR head SHA: ${pr.head.sha}`);
+            core.info(`Verified PR #${pr.number}`);
+            core.info(`Selected plan run: ${selectedRun.id}`);
+            core.info(`PR head SHA: ${pr.head.sha}`);
+
+  terraform-apply:
+    name: Terraform Apply (${{ matrix.environment }})
+    needs: [find-approved-plan]
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    runs-on: ubuntu-latest
+
+    environment:
+      name: aws-apply
+
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+
+    strategy:
+      fail-fast: true
+      matrix:
+        environment: [dev, staging]
+
+    steps:
+      - name: Checkout merged commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.11.4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::507806456392:role/GitHubTerraformApplyRole
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Install age encryption tool
+        run: |
+          set -euo pipefail
+
+          AGE_VERSION="1.4.0"
+          AGE_FILE="age-v${AGE_VERSION}-linux-amd64.tar.gz"
+
+          curl -fsSLO "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/${AGE_FILE}"
+
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  ${AGE_FILE}" | sha256sum -c -
+
+          tar -xzf "$AGE_FILE"
+          sudo install -m 755 age/age /usr/local/bin/age
+
+          age --version
+
+      - name: Download exact encrypted plan
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan-${{ matrix.environment }}-${{ needs.find-approved-plan.outputs.pr_number }}-${{ needs.find-approved-plan.outputs.pr_head_sha }}
+          path: environments/${{ matrix.environment }}
+          repository: ${{ github.repository }}
+          run-id: ${{ needs.find-approved-plan.outputs.plan_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify plan metadata
+        working-directory: environments/${{ matrix.environment }}
+        env:
+          EXPECTED_PR: ${{ needs.find-approved-plan.outputs.pr_number }}
+          EXPECTED_HEAD_SHA: ${{ needs.find-approved-plan.outputs.pr_head_sha }}
+          EXPECTED_COMMIT_SHA: ${{ needs.find-approved-plan.outputs.plan_commit_sha }}
+          EXPECTED_RUN_ID: ${{ needs.find-approved-plan.outputs.plan_run_id }}
+          EXPECTED_ENVIRONMENT: ${{ matrix.environment }}
+        run: |
+          set -euo pipefail
+
+          test -f plan-manifest.txt
+          test -f tfplan.age
+
+          grep -Fx "PR_NUMBER=$EXPECTED_PR" plan-manifest.txt
+          grep -Fx "PR_HEAD_SHA=$EXPECTED_HEAD_SHA" plan-manifest.txt
+          grep -Fx "PLAN_COMMIT_SHA=$EXPECTED_COMMIT_SHA" plan-manifest.txt
+          grep -Fx "ENVIRONMENT=$EXPECTED_ENVIRONMENT" plan-manifest.txt
+          grep -Fx "WORKFLOW_RUN_ID=$EXPECTED_RUN_ID" plan-manifest.txt
+
+      - name: Decrypt Terraform Plan
+        working-directory: environments/${{ matrix.environment }}
+        env:
+          AGE_IDENTITY: ${{ secrets.AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$AGE_IDENTITY" ]; then
+            echo "AGE_IDENTITY secret is missing."
+            exit 1
+          fi
+
+          printf '%s\n' "$AGE_IDENTITY" > "$RUNNER_TEMP/age-identity.txt"
+          chmod 600 "$RUNNER_TEMP/age-identity.txt"
+
+          age -d -i "$RUNNER_TEMP/age-identity.txt" -o tfplan tfplan.age
+
+          rm -f tfplan.age "$RUNNER_TEMP/age-identity.txt"
+
+      - name: Terraform Init
+        working-directory: environments/${{ matrix.environment }}
+        run: terraform init
+
+      - name: Terraform Apply Saved Plan
+        working-directory: environments/${{ matrix.environment }}
+        run: terraform apply -input=false tfplan
