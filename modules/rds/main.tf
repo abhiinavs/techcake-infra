@@ -33,6 +33,7 @@ resource "aws_db_instance" "this" {
   instance_class              = var.instance_class
   username                    = var.username
   storage_encrypted           = true
+  kms_key_id                  = var.kms_key_id
   db_subnet_group_name        = aws_db_subnet_group.this.name
   vpc_security_group_ids      = var.security_group_ids
   parameter_group_name        = aws_db_parameter_group.this.name

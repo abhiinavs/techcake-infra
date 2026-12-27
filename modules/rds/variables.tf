@@ -66,3 +66,9 @@ variable "username" {
   type        = string
   default     = "admin"
 }
+
+variable "kms_key_id" {
+  description = "KMS key ID or ARN for RDS storage encryption."
+  type        = string
+  default     = null
+}
