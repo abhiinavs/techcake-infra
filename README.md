@@ -218,8 +218,8 @@ This demonstrated that concurrent Terraform operations are protected by native S
 
 The `evidence/` directory contains:
 
-- `dev-apply-evidence.txt` – development Terraform state verification.
-- `staging-plan-evidence.txt` – staging Terraform plan details.
+- `dev-apply-evidence.txt` — development Terraform state verification.
+- `staging-plan-evidence.txt` — staging Terraform plan details.
 
 Terraform state files, plan files, and sensitive variable files are excluded from Git.
 
