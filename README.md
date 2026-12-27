@@ -235,6 +235,10 @@ The `.gitignore` file excludes:
 
 AWS credentials and secrets must never be committed to this repository.
 
+## Drift detection demo
+
+One inbound rule was added by hand in the AWS console to the dev RDS security group techcake-dev-data-sg, sg-0d570ad4ac7b643d5: Custom TCP, port 8080, source 10.20.0.0/16, the dev VPC CIDR, described as Drift demo rule - added in console, not in Terraform. It is not in the Terraform code, so the pipeline terraform plan reports it as drift - the plan shows the extra rule being removed.
+
 ---
 
 **Project:** techcake-infra  
