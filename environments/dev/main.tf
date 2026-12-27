@@ -84,3 +84,78 @@ module "elasticache" {
 
   tags = local.common_tags
 }
+# Task 5 Part A — throwaway hardening lab instance (temporary, destroy after Part A)
+data "aws_ami" "almalinux9" {
+  most_recent = true
+  owners      = ["764336703387"] # AlmaLinux official
+
+  filter {
+    name   = "name"
+    values = ["AlmaLinux OS 9*"]
+  }
+
+  filter {
+    name   = "architecture"
+    values = ["x86_64"]
+  }
+
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+}
+
+resource "aws_key_pair" "hardening_lab" {
+  key_name   = "techcake-dev-hardening-lab"
+  public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG95ba82kXy0Lr50akX1R3LirXXCdI4prKRU2qYKH97q crazy@herbie"
+
+  tags = merge(local.common_tags, {
+    Name = "techcake-dev-hardening-lab"
+  })
+}
+
+resource "aws_security_group" "hardening_lab" {
+  name        = "techcake-dev-hardening-lab-sg"
+  description = "Task 5 Part A lab: SSH only from the student's IP."
+  vpc_id      = module.vpc.vpc_id
+
+  ingress {
+    description = "SSH from student IP only"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["223.188.164.203/32"]
+  }
+
+  egress {
+    description = "All outbound"
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = merge(local.common_tags, {
+    Name = "techcake-dev-hardening-lab-sg"
+  })
+}
+
+resource "aws_instance" "hardening_lab" {
+  ami                         = data.aws_ami.almalinux9.id
+  instance_type               = "t3.micro"
+  subnet_id                   = module.vpc.public_subnet_ids[0]
+  vpc_security_group_ids      = [aws_security_group.hardening_lab.id]
+  associate_public_ip_address = true
+  key_name                    = aws_key_pair.hardening_lab.key_name
+
+  root_block_device {
+    volume_size = 10
+    volume_type = "gp3"
+  }
+
+  tags = merge(local.common_tags, {
+    Name      = "techcake-dev-hardening-lab"
+    Role      = "hardening-lab"
+    Temporary = "true"
+  })
+}
