@@ -66,7 +66,7 @@ module "rds" {
   snapshot_identifier     = var.snapshot_identifier
   instance_class          = var.db_instance_class
   backup_retention_period = 0
-  kms_key_id              = "arn:aws:kms:ap-south-1:507806456392:alias/techcake-rds-dev"
+  kms_key_id              = "arn:aws:kms:ap-south-1:507806456392:key/aca316f4-429c-459a-acf0-d86cc66d4579"
   subnet_ids              = module.vpc.private_subnet_ids
   security_group_ids      = [module.security_groups.data_security_group_id]
   multi_az                = var.multi_az
