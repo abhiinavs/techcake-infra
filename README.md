@@ -85,6 +85,22 @@ Terraform manages a monthly AWS cost budget with the following configuration:
 
 The notification email is supplied through a sensitive Terraform variable and is not committed to GitHub.
 
+## OIDC roles: why plan and apply are separate
+
+GitHub Actions authenticates to AWS with OpenID Connect (OIDC) — no long-lived AWS keys are stored in GitHub. There are two IAM roles, and they are separate on purpose.
+
+| Role | Who can assume it | Permissions |
+|---|---|---|
+| `GitHubTerraformPlanRole` | Any pull request (plan jobs) | Read-only: describe/list resources, read state, run `terraform plan` |
+| `GitHubTerraformApplyRole` | Only pushes to `main`, inside the `aws-apply` GitHub Environment | Write: create/update/delete resources, write state, run `terraform apply` |
+
+Why they are separate:
+
+- **A plan can never change anything.** Pull requests can come from any branch, and a compromised or careless change could run arbitrary commands in the workflow. The plan role is read-only, so even a malicious workflow change in a PR cannot create, modify or delete infrastructure, and cannot write to the Terraform state.
+- **Applying is a deliberate, approved act.** The apply role can only be assumed on a push to `main` (i.e. after a PR is merged) and only inside the `aws-apply` environment, which has a required reviewer. Nobody applies from a laptop, and nobody applies by opening a PR — the apply happens only after review and an explicit manual approval.
+- **Least privilege, in both directions.** The plan role never holds write permissions it does not need, and the apply role's permissions never appear in pull-request runs, so a plan run cannot leak or abuse them.
+- **Apply uses exactly the plan that was reviewed.** The plan job encrypts the plan file and uploads it as an artifact with a manifest (PR number, head commit, tree SHA, workflow run ID). The apply job downloads that exact artifact, verifies the manifest, decrypts it and applies it — it never generates a fresh plan. So what was reviewed is what gets applied, and the approval covers that specific plan, not whatever the code looks like later.
+
 ## Task 2: Reusable Terraform Modules
 
 The infrastructure is organized into reusable modules so that common AWS resources can be managed consistently across environments.
@@ -202,8 +218,8 @@ This demonstrated that concurrent Terraform operations are protected by native S
 
 The `evidence/` directory contains:
 
-- `dev-apply-evidence.txt` — development Terraform state verification.
-- `staging-plan-evidence.txt` — staging Terraform plan details.
+- `dev-apply-evidence.txt` – development Terraform state verification.
+- `staging-plan-evidence.txt` – staging Terraform plan details.
 
 Terraform state files, plan files, and sensitive variable files are excluded from Git.
 
