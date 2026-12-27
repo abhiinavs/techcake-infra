@@ -114,6 +114,7 @@ resource "aws_key_pair" "hardening_lab" {
   })
 }
 
+# trivy:ignore:AVD-AWS-0104 — Temporary Part A lab instance. Egress is port-restricted (HTTP 80, HTTPS 443, DNS 53, NTP 123) because the instance needs public egress on those ports for dnf updates from public mirrors, DNS and NTP. No other egress is allowed. Destroyed after Part A.
 resource "aws_security_group" "hardening_lab" {
   name        = "techcake-dev-hardening-lab-sg"
   description = "Task 5 Part A lab: SSH only from the student's IP."
