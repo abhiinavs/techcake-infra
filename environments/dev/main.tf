@@ -84,3 +84,128 @@ module "elasticache" {
 
   tags = local.common_tags
 }
+
+# Task 5 Part B: Jenkins server
+
+data "aws_ami" "almalinux9" {
+  most_recent = true
+  owners      = ["764336703387"]
+
+  filter {
+    name   = "name"
+    values = ["AlmaLinux OS 9*"]
+  }
+
+  filter {
+    name   = "architecture"
+    values = ["x86_64"]
+  }
+
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
+}
+
+resource "aws_key_pair" "jenkins" {
+  key_name   = "techcake-dev-jenkins"
+  public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG95ba82kXy0Lr50akX1R3LirXXCdI4prKRU2qYKH97q crazy@herbie"
+}
+
+# trivy:ignore:AVD-AWS-0104 — Jenkins instance needs public egress on HTTP 80, HTTPS 443, DNS 53 and NTP 123 for dnf updates, DNS and NTP. No other egress is allowed.
+resource "aws_security_group" "jenkins" {
+  name        = "techcake-dev-jenkins-sg"
+  description = "Task 5 Part B Jenkins: SSH only from student and mentor IPs, web public."
+  vpc_id      = module.vpc.vpc_id
+
+  ingress {
+    description = "SSH from student IP range"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["223.188.164.0/22"]
+  }
+
+  ingress {
+    description = "SSH from mentor IP"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["103.175.88.3/32"]
+  }
+
+  ingress {
+    description = "HTTP"
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  ingress {
+    description = "HTTPS"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    description = "HTTP"
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    description = "HTTPS"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    description = "DNS"
+    from_port   = 53
+    to_port     = 53
+    protocol    = "udp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    description = "NTP"
+    from_port   = 123
+    to_port     = 123
+    protocol    = "udp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_instance" "jenkins" {
+  ami                         = data.aws_ami.almalinux9.id
+  instance_type               = "t3.small"
+  subnet_id                   = module.vpc.public_subnet_ids[0]
+  associate_public_ip_address = true
+  vpc_security_group_ids      = [aws_security_group.jenkins.id]
+  key_name                    = aws_key_pair.jenkins.key_name
+
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
+  }
+
+  root_block_device {
+    volume_size = 20
+    volume_type = "gp3"
+    encrypted   = true
+  }
+
+  tags = {
+    Name      = "techcake-dev-jenkins"
+    Role      = "jenkins"
+    Temporary = "false"
+  }
+}
