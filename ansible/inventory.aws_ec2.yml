@@ -1,0 +1,22 @@
+# Dynamic inventory for the Task 5 Jenkins server.
+# Finds the instance by its AWS tag — no IP addresses are typed here.
+# The Terraform for Part B tags the Jenkins instance Role=jenkins.
+# Requires: amazon.aws collection (ansible-galaxy collection install amazon.aws)
+# and AWS credentials (see setup-windows.md).
+
+plugin: amazon.aws.aws_ec2
+regions:
+  - ap-south-1
+filters:
+  tag:Role: jenkins
+# Use the public DNS name as the hostname, so Ansible connects over the
+# public address (same as logging in by hand).
+hostnames:
+  - dns-name
+compose:
+  # The AlmaLinux AMI's default user is ec2-user, NOT almalinux.
+  ansible_user: "'ec2-user'"
+vars:
+  # Abhinav's key, reached from inside WSL via /mnt/c/...
+  # Change this line only if the key lives somewhere else.
+  ansible_ssh_private_key_file: /mnt/c/Users/crazy/.ssh/id_ed25519
