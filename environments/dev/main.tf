@@ -125,7 +125,7 @@ resource "aws_security_group" "hardening_lab" {
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = ["223.188.164.206/32"]
+    cidr_blocks = ["223.188.165.230/32"]
   }
 
   egress {
