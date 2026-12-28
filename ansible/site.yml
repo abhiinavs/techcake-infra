@@ -65,6 +65,10 @@
       ansible.builtin.command: fallocate -l {{ swap_size }} /swapfile
       args:
         creates: /swapfile
+      # Check mode cannot create the file, and the next task (chmod) fails
+      # if it does not exist — so this one really runs, even in --check.
+      # Creating the swap file is harmless and the real run needs it anyway.
+      check_mode: false
 
     - name: Swap — secure permissions on the swap file
       ansible.builtin.file:
@@ -117,6 +121,9 @@
         regexp: ^upgrade_type\s*=
         line: upgrade_type = security
         state: present
+        # In --check mode the dnf install above is faked, so this file does
+        # not exist yet — create it instead of failing.
+        create: true
 
     - name: dnf-automatic — apply updates automatically
       ansible.builtin.lineinfile:
@@ -124,6 +131,7 @@
         regexp: ^apply_updates\s*=
         line: apply_updates = yes
         state: present
+        create: true
 
     - name: dnf-automatic — enable the timer
       ansible.builtin.systemd:
@@ -373,6 +381,7 @@
       ansible.builtin.systemd:
         name: healthcheck.service
         state: started
+      changed_when: false
 
     # ---- 9. SELinux (Part A section 9, plus the proxy boolean) ----
     # SELinux is already Enforcing on the fresh image; this just makes sure
@@ -420,9 +429,9 @@
         append: true
 
     # ---- 11. Jenkins (localhost only) ----
-    - name: Jenkins — install Java 17 (Jenkins needs it)
+    - name: Jenkins — install Java 21 (Jenkins needs it)
       ansible.builtin.dnf:
-        name: java-17-openjdk
+        name: java-21-openjdk
         state: present
 
     - name: Jenkins — add the Jenkins repo
@@ -451,6 +460,9 @@
         regexp: ^JENKINS_LISTEN_ADDRESS=
         line: JENKINS_LISTEN_ADDRESS="127.0.0.1"
         state: present
+        # /etc/sysconfig/jenkins is created by the Jenkins package, which
+        # --check mode only pretends to install — create it instead of failing.
+        create: true
       notify: Restart Jenkins
 
     - name: Jenkins — enable and start
