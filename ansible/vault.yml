@@ -1,0 +1,28 @@
+# Secrets for the Task 5 Part B playbook — ansible-vault file.
+#
+# HOW TO FILL THIS IN (do this once, inside WSL on your Windows machine):
+#
+#   1. Create the vault file (Ansible will ask you to pick a vault password):
+#        ansible-vault create group_vars/vault.yml
+#      That opens an editor. Paste the lines below into it, fill in your
+#      values, save and close.
+#   2. Every time you run the playbook after that, add --ask-vault-pass:
+#        ansible-playbook -i inventory.aws_ec2.yml site.yml --ask-vault-pass
+#      Or save the vault password in a file only you can read (see below).
+#
+# NEVER commit the vault password, or your AWS keys, to git.
+# A password file option (keep it OUTSIDE the repo, e.g. ~/.vault_pass.txt,
+# chmod 600), then run with: --vault-password-file ~/.vault_pass.txt
+#
+# --- paste from here into the vault file ---
+#
+# Email Let's Encrypt uses for certificate expiry notices.
+# Needed only when letsencrypt_enabled is true (after DNS moves).
+# vault_letsencrypt_email: "you@example.com"
+#
+# Jenkins admin password. Jenkins makes its own first-time password on
+# first start (in /var/lib/jenkins/secrets/initialAdminPassword on the
+# server). You set the real admin password in the Jenkins web setup wizard
+# the first time you open it. If you later want Ansible to manage a Jenkins
+# admin user, put the password here.
+# vault_jenkins_admin_password: "CHANGE-ME"
