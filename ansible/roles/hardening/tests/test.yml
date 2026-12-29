@@ -1,0 +1,6 @@
+---
+- name: Test the hardening role
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - hardening
