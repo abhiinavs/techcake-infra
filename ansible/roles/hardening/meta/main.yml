@@ -1,0 +1,17 @@
+---
+galaxy_info:
+  author: Abhinav S
+  description: SSH hardening, firewalld, fail2ban, persistent journal, logrotate, healthcheck timer and SELinux.
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: EL
+      versions:
+        - "9"
+  galaxy_tags:
+    - hardening
+    - security
+    - ssh
+    - firewall
+
+dependencies: []
