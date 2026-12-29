@@ -1,0 +1,6 @@
+---
+# Role tunables for the base role. Override these in group_vars, host_vars
+# or with -e when a host needs different values.
+swap_size: 1G
+deploy_user: deploy
+deploy_user_ssh_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG95ba82kXy0Lr50akX1R3LirXXCdI4prKRU2qYKH97q crazy@herbie"
