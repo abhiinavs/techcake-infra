@@ -1,0 +1,16 @@
+---
+galaxy_info:
+  author: Abhinav S
+  description: "Swap file, package updates, dnf-automatic security updates and the deploy user."
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: EL
+      versions:
+        - "9"
+  galaxy_tags:
+    - base
+    - packages
+    - users
+
+dependencies: []
