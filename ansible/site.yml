@@ -1,6 +1,7 @@
-# Task 5 Part B — Ansible playbook: harden the Jenkins server and install Jenkins.
-# This automates everything in hardening-log.md (Part A), section by section,
-# plus Docker, Jenkins (localhost only) and nginx as a reverse proxy.
+# Task 5 Part B — Ansible playbook, refactored into roles.
+# The server setup is packaged into reusable roles (roles/); this file only
+# composes them by host group. Tunables live in each role's defaults/main.yml;
+# secrets stay in group_vars/vault.yml (ansible-vault, not committed).
 #
 # Run from WSL on Abhinav's Windows machine (see setup-windows.md):
 #   ansible-playbook -i inventory.aws_ec2.yml site.yml --check   # dry run first
@@ -8,599 +9,54 @@
 #   ansible-playbook -i inventory.aws_ec2.yml site.yml           # again: expect 0 changes
 #
 # The Let's Encrypt step is skipped by default (letsencrypt_enabled: false in
-# group_vars/all.yml). It can only work AFTER the DNS record for
-# jenkins-tc-2026-0053.nixlabs.in is added pointing at the new instance — right
-# now that name does not exist yet; the OLD Track 3 Jenkins lives at
-# jenkins.tc-2026-0053.nixlabs.in (198.18.35.24).
+# the nginx role's defaults). It can only work AFTER the DNS record for
+# jenkins-tc-2026-0053.nixlabs.in is added pointing at the new instance.
 # After DNS moves, run with: ansible-playbook -i inventory.aws_ec2.yml site.yml -e letsencrypt_enabled=true
 #
 # Collections needed (see setup-windows.md):
 #   ansible-galaxy collection install amazon.aws ansible.posix
 ---
-- name: Harden AlmaLinux 9 Jenkins server (Task 5 Part B)
-  hosts: all
+- name: Harden and build the Jenkins server (Task 5 Part B)
+  hosts: jenkins
   become: true
   vars_files:
     - group_vars/vault.yml
 
-  handlers:
-    - name: Restart sshd
-      ansible.builtin.service:
-        name: sshd
-        state: restarted
+  roles:
+    - base
+    - hardening
+    - docker
+    - nginx
+    - jenkins
+    - tc_mentor
+    - node_exporter
 
-    - name: Reload firewalld
-      ansible.builtin.service:
-        name: firewalld
-        state: reloaded
+- name: Harden and build a tools server (base + hardening + mentor + metrics only)
+  hosts: tools
+  become: true
+  vars_files:
+    - group_vars/vault.yml
 
-    - name: Restart fail2ban
-      ansible.builtin.service:
-        name: fail2ban
-        state: restarted
+  roles:
+    - base
+    - hardening
+    - tc_mentor
+    - node_exporter
 
-    - name: Restart systemd-journald
-      ansible.builtin.service:
-        name: systemd-journald
-        state: restarted
-
-    - name: Reload systemd
-      ansible.builtin.systemd:
-        daemon_reload: true
-
-    - name: Restart Jenkins
-      ansible.builtin.service:
-        name: jenkins
-        state: restarted
-
-    - name: Reload nginx
-      ansible.builtin.service:
-        name: nginx
-        state: reloaded
+- name: Verify the Jenkins server (read-only checks)
+  hosts: jenkins
+  become: true
 
   tasks:
-    # ---- 0. Swap file (Part A section 10) ----
-    # Part A: dnf was killed twice by the OOM killer on the 1 GB t3.micro.
-    # A 1 GB swap file fixed it, so it goes first, before any big install.
-    - name: Swap — create 1 GB swap file if missing
-      ansible.builtin.command: fallocate -l {{ swap_size }} /swapfile
-      args:
-        creates: /swapfile
-      # Check mode cannot create the file, and the next task (chmod) fails
-      # if it does not exist — so this one really runs, even in --check.
-      # Creating the swap file is harmless and the real run needs it anyway.
-      check_mode: false
-
-    - name: Swap — secure permissions on the swap file
-      ansible.builtin.file:
-        path: /swapfile
-        mode: "0600"
-        owner: root
-        group: root
-
-    - name: Swap — check if the file is already formatted as swap
-      ansible.builtin.command: blkid -t TYPE=swap /swapfile
-      register: swap_blkid
-      changed_when: false
-      failed_when: false
-
-    - name: Swap — format as swap
-      ansible.builtin.command: mkswap /swapfile
-      when: swap_blkid.rc != 0
-
-    - name: Swap — add to /etc/fstab so it survives a reboot
-      ansible.builtin.lineinfile:
-        path: /etc/fstab
-        line: /swapfile none swap sw 0 0
-        state: present
-
-    - name: Swap — check if swap is already active
-      ansible.builtin.command: swapon --show=NAME --noheadings
-      register: swap_active
-      changed_when: false
-
-    - name: Swap — enable now
-      ansible.builtin.command: swapon /swapfile
-      when: "'/swapfile' not in swap_active.stdout"
-
-    # ---- 1. Packages and automatic security updates (Part A section 4) ----
-    - name: Packages — update everything
-      ansible.builtin.dnf:
-        name: "*"
-        state: latest
-
-    - name: Packages — install dnf-automatic and EPEL (fail2ban and certbot need EPEL)
-      ansible.builtin.dnf:
-        name:
-          - dnf-automatic
-          - epel-release
-        state: present
-
-    - name: dnf-automatic — install security updates only
-      ansible.builtin.lineinfile:
-        path: /etc/dnf/automatic.conf
-        regexp: ^upgrade_type\s*=
-        line: upgrade_type = security
-        state: present
-        # In --check mode the dnf install above is faked, so this file does
-        # not exist yet — create it instead of failing.
-        create: true
-
-    - name: dnf-automatic — apply updates automatically
-      ansible.builtin.lineinfile:
-        path: /etc/dnf/automatic.conf
-        regexp: ^apply_updates\s*=
-        line: apply_updates = yes
-        state: present
-        create: true
-
-    - name: dnf-automatic — enable the timer
-      ansible.builtin.systemd:
-        name: dnf-automatic.timer
-        enabled: true
-        state: started
-
-    # ---- 2. Users (Part B spec) ----
-    # deploy = Abhinav's non-root user, with sudo (wheel group on AlmaLinux).
-    - name: Users — create deploy user with sudo
-      ansible.builtin.user:
-        name: "{{ deploy_user }}"
-        shell: /bin/bash
-        groups: wheel
-        append: true
-        create_home: true
-
-    - name: Users — add Abhinav's SSH key to deploy
-      ansible.posix.authorized_key:
-        user: "{{ deploy_user }}"
-        key: "{{ deploy_user_ssh_key }}"
-        state: present
-
-    # tc-mentor = the mentor's user. No sudo — the spec does not give it.
-    - name: Users — create tc-mentor user (no sudo)
-      ansible.builtin.user:
-        name: "{{ mentor_user }}"
-        shell: /bin/bash
-        create_home: true
-
-    - name: Users — add the mentor's SSH key to tc-mentor
-      ansible.posix.authorized_key:
-        user: "{{ mentor_user }}"
-        key: "{{ mentor_user_ssh_key }}"
-        state: present
-
-    # ---- 3. SSH hardening (Part A section 1) ----
-    # sshd uses the FIRST matching line, so these replace any existing line.
-    # validate runs sshd -t before the file is saved.
-    - name: SSH — turn off password authentication
-      ansible.builtin.lineinfile:
-        path: /etc/ssh/sshd_config
-        regexp: ^#?PasswordAuthentication\s
-        line: PasswordAuthentication no
-        state: present
-        validate: /usr/sbin/sshd -t -f %s
-      notify: Restart sshd
-
-    - name: SSH — turn off root login
-      ansible.builtin.lineinfile:
-        path: /etc/ssh/sshd_config
-        regexp: ^#?PermitRootLogin\s
-        line: PermitRootLogin no
-        state: present
-        validate: /usr/sbin/sshd -t -f %s
-      notify: Restart sshd
-
-    - name: SSH — allow key authentication
-      ansible.builtin.lineinfile:
-        path: /etc/ssh/sshd_config
-        regexp: ^#?PubkeyAuthentication\s
-        line: PubkeyAuthentication yes
-        state: present
-        validate: /usr/sbin/sshd -t -f %s
-      notify: Restart sshd
-
-    # ---- 4. firewalld (Part A section 2) ----
-    # Only ssh (22), http (80) and https (443). Jenkins stays on localhost
-    # only (port 8080), so 8080 is NOT opened here.
-    - name: Firewall — install firewalld (not on the image by default)
-      ansible.builtin.dnf:
-        name: firewalld
-        state: present
-
-    - name: Firewall — enable and start firewalld
-      ansible.builtin.systemd:
-        name: firewalld
-        enabled: true
-        state: started
-
-    - name: Firewall — allow only ssh, http and https
-      ansible.posix.firewalld:
-        service: "{{ item }}"
-        permanent: true
-        immediate: true
-        state: enabled
-      loop: "{{ firewall_services }}"
-
-    - name: Firewall — remove cockpit (port 9090, not needed)
-      ansible.posix.firewalld:
-        service: cockpit
-        permanent: true
-        immediate: true
-        state: disabled
-
-    # dhcpv6-client is left alone on purpose: the instance needs it to keep
-    # its network address (Part A section 2).
-
-    # ---- 5. fail2ban (Part A section 3) ----
-    - name: fail2ban — install from EPEL
-      ansible.builtin.dnf:
-        name: fail2ban
-        state: present
-
-    - name: fail2ban — write jail.local (same settings as Part A)
-      ansible.builtin.copy:
-        dest: /etc/fail2ban/jail.local
-        owner: root
-        group: root
-        mode: "0644"
-        content: |
-          [sshd]
-          enabled = true
-          maxretry = {{ fail2ban_maxretry }}
-          bantime = {{ fail2ban_bantime }}
-          findtime = {{ fail2ban_findtime }}
-      notify: Restart fail2ban
-
-    - name: fail2ban — enable and start
-      ansible.builtin.systemd:
-        name: fail2ban
-        enabled: true
-        state: started
-
-    # Part A note: the first status check can fail if the socket is not
-    # ready yet — so retry a few times here.
-    - name: fail2ban — check the sshd jail is up
-      ansible.builtin.command: fail2ban-client status sshd
-      register: fail2ban_status
-      until: fail2ban_status.rc == 0
-      retries: 5
-      delay: 5
-      changed_when: false
-
-    # ---- 6. Persistent systemd journal (Part A section 5) ----
-    - name: Journal — make the journal directory (persistent logs)
-      ansible.builtin.file:
-        path: /var/log/journal
-        state: directory
-        owner: root
-        group: systemd-journal
-        mode: "2755"
-
-    - name: Journal — set up journal files
-      ansible.builtin.command: systemd-tmpfiles --create --prefix /var/log/journal
-      changed_when: false
-      notify: Restart systemd-journald
-
-    # Manual step, not automated: the journalctl queries from Part A
-    # section 6 (sshd this boot, errors only, last 30 minutes, failed
-    # logins). Run them by hand after the playbook — see setup-windows.md.
-    # Note: sshd logs bad logins as "Invalid user", not "failed".
-
-    # ---- 7. logrotate for /var/log/techcake/ (Part A section 7) ----
-    - name: logrotate — create /var/log/techcake/
-      ansible.builtin.file:
-        path: /var/log/techcake
-        state: directory
-        owner: root
-        group: root
-        mode: "0755"
-
-    - name: logrotate — write the techcake rule
-      ansible.builtin.copy:
-        dest: /etc/logrotate.d/techcake
-        owner: root
-        group: root
-        mode: "0644"
-        content: |
-          /var/log/techcake/*.log {
-              daily
-              rotate 7
-              compress
-              missingok
-              notifempty
-              create 0640 root root
-          }
-
-    # Manual step: the forced-rotation test from Part A (logrotate -f) is
-    # NOT run here — forcing a rotation on every playbook run would keep
-    # rotating the logs. Test it once by hand, see setup-windows.md.
-
-    # ---- 8. healthcheck.sh + systemd timer (Part A section 8) ----
-    - name: Healthcheck — install the script (same as Part A)
-      ansible.builtin.copy:
-        dest: /usr/local/bin/healthcheck.sh
-        owner: root
-        group: root
-        mode: "0755"
-        content: |
-          #!/bin/bash
-          DISK_USE=$(df / | awk 'NR==2 {print $5}' | tr -d '%')
-          MEM_USE=$(free | awk '/Mem:/ {printf "%.0f", $3/$2*100}')
-          LOAD=$(cut -d' ' -f1 /proc/loadavg)
-          FAILED=$(systemctl --failed --no-legend | wc -l)
-          echo "healthcheck: disk=${DISK_USE}% mem=${MEM_USE}% load=${LOAD} failed_units=${FAILED}"
-          if [ "$FAILED" -gt 0 ]; then
-            echo "healthcheck: FAILED - $FAILED failed systemd units"
-            systemctl --failed --no-legend
-            exit 1
-          fi
-          if [ "$DISK_USE" -gt {{ healthcheck_disk_threshold }} ]; then
-            echo "healthcheck: FAILED - disk usage ${DISK_USE}% over {{ healthcheck_disk_threshold }}%"
-            exit 1
-          fi
-          echo "healthcheck: OK"
-          exit 0
-
-    - name: Healthcheck — install the service unit
-      ansible.builtin.copy:
-        dest: /etc/systemd/system/healthcheck.service
-        owner: root
-        group: root
-        mode: "0644"
-        content: |
-          [Unit]
-          Description=Techcake health check
-          [Service]
-          Type=oneshot
-          ExecStart=/usr/local/bin/healthcheck.sh
-      notify: Reload systemd
-
-    - name: Healthcheck — install the timer unit (every 5 minutes)
-      ansible.builtin.copy:
-        dest: /etc/systemd/system/healthcheck.timer
-        owner: root
-        group: root
-        mode: "0644"
-        content: |
-          [Unit]
-          Description=Run healthcheck every 5 minutes
-          [Timer]
-          OnBootSec=1min
-          OnUnitActiveSec=5min
-          [Install]
-          WantedBy=timers.target
-      notify: Reload systemd
-
-    - name: Healthcheck — enable the timer
-      ansible.builtin.systemd:
-        name: healthcheck.timer
-        enabled: true
-        state: started
-        daemon_reload: true
-
-    - name: Healthcheck — run it once now
-      ansible.builtin.systemd:
-        name: healthcheck.service
-        state: started
-      changed_when: false
-
-    # ---- 9. SELinux (Part A section 9, plus the proxy boolean) ----
-    # SELinux is already Enforcing on the fresh image; this just makes sure
-    # it stays that way.
-    - name: SELinux — make sure it is enforcing
-      ansible.posix.selinux:
-        policy: targeted
-        state: enforcing
-
-    # nginx needs this to talk to Jenkins on localhost (Track 1).
-    - name: SELinux — allow the web server to connect to the network (nginx -> Jenkins)
-      ansible.posix.seboolean:
-        name: httpd_can_network_connect
-        state: true
-        persistent: true
-
-    # ---- 10. Docker ----
-    - name: Docker — add the Docker CE repo
-      ansible.builtin.get_url:
-        url: https://download.docker.com/linux/centos/docker-ce.repo
-        dest: /etc/yum.repos.d/docker-ce.repo
-        owner: root
-        group: root
-        mode: "0644"
-
-    - name: Docker — install Docker
-      ansible.builtin.dnf:
-        name:
-          - docker-ce
-          - docker-ce-cli
-          - containerd.io
-          - docker-compose-plugin
-        state: present
-
-    - name: Docker — enable and start
-      ansible.builtin.systemd:
-        name: docker
-        enabled: true
-        state: started
-
-    - name: Docker — let the deploy user run docker
-      ansible.builtin.user:
-        name: "{{ deploy_user }}"
-        groups: docker
-        append: true
-
-    # ---- 11. Jenkins (localhost only) ----
-    - name: Jenkins — install Java 21 (Jenkins needs it)
-      ansible.builtin.dnf:
-        name: java-21-openjdk
-        state: present
-
-    - name: Jenkins — add the Jenkins repo
-      ansible.builtin.get_url:
-        url: https://pkg.jenkins.io/redhat-stable/jenkins.repo
-        dest: /etc/yum.repos.d/jenkins.repo
-        owner: root
-        group: root
-        mode: "0644"
-
-    - name: Jenkins — import the Jenkins signing key
-      ansible.builtin.rpm_key:
-        state: present
-        key: https://pkg.jenkins.io/redhat-stable/jenkins.io-2023.key
-
-    - name: Jenkins — install Jenkins
-      ansible.builtin.dnf:
-        name: jenkins
-        state: present
-
-    # Bind Jenkins to 127.0.0.1 only. The outside world reaches it through
-    # nginx (port 80/443), never directly on port 8080.
-    - name: Jenkins — listen on localhost only
-      ansible.builtin.lineinfile:
-        path: /etc/sysconfig/jenkins
-        regexp: ^JENKINS_LISTEN_ADDRESS=
-        line: JENKINS_LISTEN_ADDRESS="127.0.0.1"
-        state: present
-        # /etc/sysconfig/jenkins is created by the Jenkins package, which
-        # --check mode only pretends to install — create it instead of failing.
-        create: true
-      notify: Restart Jenkins
-
-    - name: Jenkins — enable and start
-      ansible.builtin.systemd:
-        name: jenkins
-        enabled: true
-        state: started
-
-    # ---- 12. nginx reverse proxy ----
-    - name: nginx — install nginx
-      ansible.builtin.dnf:
-        name: nginx
-        state: present
-
-    # Does the Let's Encrypt certificate already exist? Certbot's --nginx
-    # step edits this very file to add the SSL lines, so the playbook must
-    # NOT overwrite it with the plain HTTP config once a certificate exists
-    # — that would remove HTTPS again on every re-run (and break idempotency).
-    - name: nginx — check whether the certificate already exists
-      ansible.builtin.stat:
-        path: /etc/letsencrypt/live/{{ jenkins_hostname }}/fullchain.pem
-      register: jenkins_cert
-
-    - name: nginx — reverse proxy config for Jenkins (HTTP only, before any certificate)
-      ansible.builtin.copy:
-        dest: /etc/nginx/conf.d/jenkins.conf
-        owner: root
-        group: root
-        mode: "0644"
-        content: |
-          server {
-              listen 80;
-              server_name {{ jenkins_hostname }};
-
-              location / {
-                  proxy_pass http://127.0.0.1:{{ jenkins_http_port }};
-                  proxy_set_header Host $host;
-                  proxy_set_header X-Real-IP $remote_addr;
-                  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-                  proxy_set_header X-Forwarded-Proto $scheme;
-              }
-          }
-      # Only before a certificate exists. Once certbot has issued one, the
-      # HTTPS config task below owns this file instead.
-      when: not jenkins_cert.stat.exists
-      notify: Reload nginx
-
-    - name: nginx — check the config is valid
-      ansible.builtin.command: nginx -t
-      changed_when: false
-
-    - name: nginx — enable and start
-      ansible.builtin.systemd:
-        name: nginx
-        enabled: true
-        state: started
-
-    # ---- 13. Let's Encrypt certificate (SKIPPED unless DNS is added) ----
-    # jenkins-tc-2026-0053.nixlabs.in does not exist yet — the tutor must add
-    # the DNS record pointing at this instance first. Certbot can only issue
-    # a certificate for the new server AFTER the DNS name points at it.
-    # These tasks run only when letsencrypt_enabled is true (see the note
-    # at the top).
-    - name: Certbot — install certbot (from EPEL)
-      ansible.builtin.dnf:
-        name:
-          - certbot
-          - python3-certbot-nginx
-        state: present
-      when: letsencrypt_enabled | bool
-      tags:
-        - letsencrypt
-
-    - name: Certbot — get a certificate for the Jenkins hostname
-      ansible.builtin.command: >
-        certbot --nginx -d {{ jenkins_hostname }}
-        --non-interactive --agree-tos -m {{ vault_letsencrypt_email }}
-        --redirect
-      args:
-        creates: /etc/letsencrypt/live/{{ jenkins_hostname }}/fullchain.pem
-      when: letsencrypt_enabled | bool
-      tags:
-        - letsencrypt
-
-    # After certbot, the playbook itself writes the full HTTPS config (port 80
-    # redirects to HTTPS, port 443 serves Jenkins with the certificate). This
-    # replaces whatever certbot added to the file, so the playbook owns the
-    # config and a re-run writes the exact same file (zero changes).
-    - name: nginx — check again whether the certificate exists (after certbot)
-      ansible.builtin.stat:
-        path: /etc/letsencrypt/live/{{ jenkins_hostname }}/fullchain.pem
-      register: jenkins_cert_after
-
-    - name: nginx — HTTPS reverse proxy config for Jenkins
-      ansible.builtin.copy:
-        dest: /etc/nginx/conf.d/jenkins.conf
-        owner: root
-        group: root
-        mode: "0644"
-        content: |
-          server {
-              listen 80;
-              server_name {{ jenkins_hostname }};
-              return 301 https://$host$request_uri;
-          }
-
-          server {
-              listen 443 ssl;
-              server_name {{ jenkins_hostname }};
-
-              ssl_certificate /etc/letsencrypt/live/{{ jenkins_hostname }}/fullchain.pem;
-              ssl_certificate_key /etc/letsencrypt/live/{{ jenkins_hostname }}/privkey.pem;
-
-              location / {
-                  proxy_pass http://127.0.0.1:{{ jenkins_http_port }};
-                  proxy_set_header Host $host;
-                  proxy_set_header X-Real-IP $remote_addr;
-                  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-                  proxy_set_header X-Forwarded-Proto $scheme;
-              }
-          }
-      when: jenkins_cert_after.stat.exists
-      notify: Reload nginx
-
-    - name: nginx — check the config is valid (after HTTPS config)
-      ansible.builtin.command: nginx -t
-      changed_when: false
-      when: jenkins_cert_after.stat.exists
-
-    # ---- 14. Quick verification (read-only checks) ----
     - name: Verify — sshd config is valid
       ansible.builtin.command: /usr/sbin/sshd -t
       changed_when: false
 
-    - name: Verify — firewalld, fail2ban, Jenkins and nginx are running
+    - name: Verify — firewalld, fail2ban, Jenkins and nginx are running  # noqa: command-instead-of-module
       # systemctl is-active with several units prints one line per unit and
-      # exits non-zero if any of them is not active.
+      # exits non-zero if any of them is not active. This is a read-only
+      # status check; the systemd module cannot ask "is it active", it can
+      # only change state — so the command is the right tool here.
       ansible.builtin.command: systemctl is-active firewalld fail2ban jenkins nginx
       changed_when: false
 
@@ -610,8 +66,35 @@
       changed_when: false
       failed_when: selinux_check.stdout != "Enforcing"
 
-    - name: Verify — healthcheck timer is enabled
+    - name: Verify — healthcheck timer is enabled  # noqa: command-instead-of-module
+      # Read-only check (see the note on the is-active task above): the
+      # systemd module cannot ask "is it enabled".
       ansible.builtin.command: systemctl is-enabled healthcheck.timer
       register: timer_check
       changed_when: false
       failed_when: timer_check.stdout != "enabled"
+
+- name: Verify the tools server (read-only checks)
+  hosts: tools
+  become: true
+
+  tasks:
+    - name: Verify — node_exporter is serving metrics on localhost
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ node_exporter_port }}/metrics"
+        status_code: 200
+      changed_when: false
+
+    - name: Verify — healthcheck timer is enabled  # noqa: command-instead-of-module
+      # Read-only check (see the note on the is-active task above): the
+      # systemd module cannot ask "is it enabled".
+      ansible.builtin.command: systemctl is-enabled healthcheck.timer
+      register: timer_check
+      changed_when: false
+      failed_when: timer_check.stdout != "enabled"
+
+    - name: Verify — SELinux is enforcing
+      ansible.builtin.command: getenforce
+      register: selinux_check
+      changed_when: false
+      failed_when: selinux_check.stdout != "Enforcing"
