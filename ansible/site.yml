@@ -81,7 +81,10 @@
   tasks:
     - name: Verify — node_exporter is serving metrics on localhost
       ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ node_exporter_port }}/metrics"
+        # Port 9100 is node_exporter's default and the value in
+        # roles/node_exporter/defaults/main.yml. This play does not run the
+        # role, so the role's default is not in scope here — use the literal.
+        url: "http://127.0.0.1:9100/metrics"
         status_code: 200
       changed_when: false
 
