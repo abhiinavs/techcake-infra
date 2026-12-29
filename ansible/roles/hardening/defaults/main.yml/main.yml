@@ -1,0 +1,18 @@
+---
+# Defaults for the hardening role.
+# Tunables only — copied from group_vars/all.yml (Task 5 Part B playbook).
+
+# Firewall: only these services are allowed. Port 8080 (Jenkins) is NOT
+# here on purpose — Jenkins listens on localhost only, nginx faces the web.
+firewall_services:
+  - ssh
+  - http
+  - https
+
+# fail2ban jail for SSH (same as Part A, hardening-log.md section 3).
+fail2ban_maxretry: 3
+fail2ban_bantime: 10m
+fail2ban_findtime: 10m
+
+# healthcheck.sh fails if disk use goes over this percent (Part A section 8).
+healthcheck_disk_threshold: 80
