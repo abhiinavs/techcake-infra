@@ -1,0 +1,13 @@
+---
+# tc-mentor = the mentor's user. No sudo — the spec does not give it.
+- name: Users — create tc-mentor user (no sudo)
+  ansible.builtin.user:
+    name: "{{ mentor_user }}"
+    shell: /bin/bash
+    create_home: true
+
+- name: Users — add the mentor's SSH key to tc-mentor
+  ansible.posix.authorized_key:
+    user: "{{ mentor_user }}"
+    key: "{{ mentor_user_ssh_key }}"
+    state: present
