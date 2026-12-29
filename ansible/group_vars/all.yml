@@ -2,7 +2,7 @@
 # No secrets here — anything secret goes in group_vars/vault.yml (ansible-vault).
 
 # Jenkins hostname (the new server, not the old Track 3 one).
-jenkins_hostname: jenkins.tc-2026-0053.nixlabs.in
+jenkins_hostname: jenkins-tc-2026-0053.nixlabs.in
 jenkins_http_port: 8080
 
 # Users. deploy is Abhinav's non-root user (gets sudo). tc-mentor is the

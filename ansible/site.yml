@@ -8,9 +8,10 @@
 #   ansible-playbook -i inventory.aws_ec2.yml site.yml           # again: expect 0 changes
 #
 # The Let's Encrypt step is skipped by default (letsencrypt_enabled: false in
-# group_vars/all.yml). It can only work AFTER the DNS for
-# jenkins.tc-2026-0053.nixlabs.in is repointed at the new instance — right now
-# that name still points at 198.18.35.24, the OLD Track 3 Jenkins to retire.
+# group_vars/all.yml). It can only work AFTER the DNS record for
+# jenkins-tc-2026-0053.nixlabs.in is added pointing at the new instance — right
+# now that name does not exist yet; the OLD Track 3 Jenkins lives at
+# jenkins.tc-2026-0053.nixlabs.in (198.18.35.24).
 # After DNS moves, run with: ansible-playbook -i inventory.aws_ec2.yml site.yml -e letsencrypt_enabled=true
 #
 # Collections needed (see setup-windows.md):
@@ -508,11 +509,12 @@
         enabled: true
         state: started
 
-    # ---- 13. Let's Encrypt certificate (SKIPPED unless DNS has moved) ----
-    # jenkins.tc-2026-0053.nixlabs.in still points at 198.18.35.24, the OLD
-    # Track 3 Jenkins. Certbot can only issue a certificate for the new
-    # server AFTER the DNS name points at this instance. These tasks run
-    # only when letsencrypt_enabled is true (see the note at the top).
+    # ---- 13. Let's Encrypt certificate (SKIPPED unless DNS is added) ----
+    # jenkins-tc-2026-0053.nixlabs.in does not exist yet — the tutor must add
+    # the DNS record pointing at this instance first. Certbot can only issue
+    # a certificate for the new server AFTER the DNS name points at it.
+    # These tasks run only when letsencrypt_enabled is true (see the note
+    # at the top).
     - name: Certbot — install certbot (from EPEL)
       ansible.builtin.dnf:
         name:
