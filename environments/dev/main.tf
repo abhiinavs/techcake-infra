@@ -209,34 +209,3 @@ resource "aws_instance" "jenkins" {
     Temporary = "false"
   }
 }
-
-# Task 6: throwaway tools server — proves the roles are reusable.
-# Same AMI, size, subnet, security group and key as the Jenkins server.
-# Tagged Role=tools so the Ansible inventory puts it in the tools group.
-# Removed in a follow-up PR once the playbook proof is done.
-resource "aws_instance" "tools" {
-  ami                         = data.aws_ami.almalinux9.id
-  instance_type               = "t3.small"
-  subnet_id                   = module.vpc.public_subnet_ids[0]
-  associate_public_ip_address = true
-  vpc_security_group_ids      = [aws_security_group.jenkins.id]
-  key_name                    = aws_key_pair.jenkins.key_name
-
-  metadata_options {
-    http_endpoint               = "enabled"
-    http_tokens                 = "required"
-    http_put_response_hop_limit = 1
-  }
-
-  root_block_device {
-    volume_size = 20
-    volume_type = "gp3"
-    encrypted   = true
-  }
-
-  tags = {
-    Name      = "techcake-dev-tools"
-    Role      = "tools"
-    Temporary = "true"
-  }
-}
