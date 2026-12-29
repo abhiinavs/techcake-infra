@@ -1,0 +1,185 @@
+---
+# Hardening role — SSH hardening, firewalld, fail2ban, persistent journal,
+# logrotate, healthcheck timer and SELinux enforcing.
+# Copied from site.yml (Task 5 Part B), sections 3-9.
+
+# ---- 3. SSH hardening (Part A section 1) ----
+# sshd uses the FIRST matching line, so these replace any existing line.
+# validate runs sshd -t before the file is saved.
+- name: SSH — turn off password authentication
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: ^#?PasswordAuthentication\s
+    line: PasswordAuthentication no
+    state: present
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Restart sshd
+
+- name: SSH — turn off root login
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: ^#?PermitRootLogin\s
+    line: PermitRootLogin no
+    state: present
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Restart sshd
+
+- name: SSH — allow key authentication
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: ^#?PubkeyAuthentication\s
+    line: PubkeyAuthentication yes
+    state: present
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Restart sshd
+
+# ---- 4. firewalld (Part A section 2) ----
+# Only ssh (22), http (80) and https (443). Jenkins stays on localhost
+# only (port 8080), so 8080 is NOT opened here.
+- name: Firewall — install firewalld (not on the image by default)
+  ansible.builtin.dnf:
+    name: firewalld
+    state: present
+
+- name: Firewall — enable and start firewalld
+  ansible.builtin.systemd:
+    name: firewalld
+    enabled: true
+    state: started
+
+- name: Firewall — allow only ssh, http and https
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ firewall_services }}"
+
+- name: Firewall — remove cockpit (port 9090, not needed)
+  ansible.posix.firewalld:
+    service: cockpit
+    permanent: true
+    immediate: true
+    state: disabled
+
+# dhcpv6-client is left alone on purpose: the instance needs it to keep
+# its network address (Part A section 2).
+
+# ---- 5. fail2ban (Part A section 3) ----
+- name: Fail2ban — install from EPEL
+  ansible.builtin.dnf:
+    name: fail2ban
+    state: present
+
+- name: Fail2ban — write jail.local (same settings as Part A)
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart fail2ban
+
+- name: Fail2ban — enable and start
+  ansible.builtin.systemd:
+    name: fail2ban
+    enabled: true
+    state: started
+
+# Part A note: the first status check can fail if the socket is not
+# ready yet — so retry a few times here.
+- name: Fail2ban — check the sshd jail is up
+  ansible.builtin.command: fail2ban-client status sshd
+  register: fail2ban_status
+  until: fail2ban_status.rc == 0
+  retries: 5
+  delay: 5
+  changed_when: false
+
+# ---- 6. Persistent systemd journal (Part A section 5) ----
+- name: Journal — make the journal directory (persistent logs)
+  ansible.builtin.file:
+    path: /var/log/journal
+    state: directory
+    owner: root
+    group: systemd-journal
+    mode: "2755"
+
+- name: Journal — set up journal files
+  ansible.builtin.command: systemd-tmpfiles --create --prefix /var/log/journal
+  changed_when: false
+  notify: Restart systemd-journald
+
+# Manual step, not automated: the journalctl queries from Part A
+# section 6 (sshd this boot, errors only, last 30 minutes, failed
+# logins). Run them by hand after the playbook — see setup-windows.md.
+# Note: sshd logs bad logins as "Invalid user", not "failed".
+
+# ---- 7. logrotate for /var/log/techcake/ (Part A section 7) ----
+- name: Logrotate — create /var/log/techcake/
+  ansible.builtin.file:
+    path: /var/log/techcake
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Logrotate — write the techcake rule
+  ansible.builtin.template:
+    src: logrotate-techcake.j2
+    dest: /etc/logrotate.d/techcake
+    owner: root
+    group: root
+    mode: "0644"
+
+# Manual step: the forced-rotation test from Part A (logrotate -f) is
+# NOT run here — forcing a rotation on every playbook run would keep
+# rotating the logs. Test it once by hand, see setup-windows.md.
+
+# ---- 8. healthcheck.sh + systemd timer (Part A section 8) ----
+- name: Healthcheck — install the script (same as Part A)
+  ansible.builtin.template:
+    src: healthcheck.sh.j2
+    dest: /usr/local/bin/healthcheck.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Healthcheck — install the service unit
+  ansible.builtin.template:
+    src: healthcheck.service.j2
+    dest: /etc/systemd/system/healthcheck.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Healthcheck — install the timer unit (every 5 minutes)
+  ansible.builtin.template:
+    src: healthcheck.timer.j2
+    dest: /etc/systemd/system/healthcheck.timer
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Healthcheck — enable the timer
+  ansible.builtin.systemd:
+    name: healthcheck.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Healthcheck — run it once now
+  ansible.builtin.systemd:
+    name: healthcheck.service
+    state: started
+  changed_when: false
+
+# ---- 9. SELinux (Part A section 9) ----
+# SELinux is already Enforcing on the fresh image; this just makes sure
+# it stays that way.
+- name: SELinux — make sure it is enforcing
+  ansible.posix.selinux:
+    policy: targeted
+    state: enforcing
