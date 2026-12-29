@@ -123,7 +123,7 @@ resource "aws_security_group" "jenkins" {
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = ["223.188.164.0/22"]
+    cidr_blocks = ["223.188.164.0/22", "223.188.102.94/32"]
   }
 
   ingress {
