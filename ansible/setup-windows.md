@@ -5,7 +5,7 @@ Ansible does not run on Windows directly. You run it from WSL (Linux inside Wind
 ## Before you start
 
 - The Jenkins Terraform (Part B infra) must be applied first, so the new instance exists and is tagged `Role=jenkins`. The playbook finds it by that tag — no IP is typed anywhere.
-- **DNS is not moved yet.** `jenkins.tc-2026-0053.nixlabs.in` still points at `198.18.35.24`, the OLD Track 3 Jenkins to retire. The playbook skips the certificate step until DNS points at the new server. Everything else runs fine before that.
+- **DNS is not added yet.** `jenkins-tc-2026-0053.nixlabs.in` does not exist yet — the tutor must add the record pointing at the new server (43.205.99.218). The OLD Track 3 Jenkins lives at `jenkins.tc-2026-0053.nixlabs.in` (198.18.35.24). The playbook skips the certificate step until DNS points at the new server. Everything else runs fine before that.
 - **Instance size — read this.** Part A ran on a 1 GB `t3.micro` and `dnf` kept getting killed for lack of memory. The playbook adds a 1 GB swap file first, like Part A did. But Jenkins + Docker together need more than 1 GB. A `t3.small` (2 GB) or `t3.medium` (4 GB) is a safer size for Jenkins. This is a decision for you — the playbook does not pick the size.
 
 ## Step 1 — Install WSL2 + Ubuntu
@@ -120,9 +120,9 @@ The summary at the end should show `changed=0`. If it shows changes, paste the o
 
 If you set up a vault in Step 6, add `--ask-vault-pass` to each command above.
 
-## After DNS moves — the certificate
+## After DNS is added — the certificate
 
-Only after `jenkins.tc-2026-0053.nixlabs.in` points at the NEW instance (not `198.18.35.24` any more), run:
+Only after `jenkins-tc-2026-0053.nixlabs.in` points at the NEW instance, run:
 
 ```bash
 ansible-playbook -i inventory.aws_ec2.yml site.yml -e letsencrypt_enabled=true --ask-vault-pass
@@ -134,7 +134,7 @@ That gets the Let's Encrypt certificate and turns on HTTPS. If you run it too ea
 
 Run these on the server (log in with `ssh -i C:\Users\crazy\.ssh\id_ed25519 ec2-user@<new public DNS name>` from PowerShell, or as `deploy` once that user exists). You can also ask Jarvis to check them.
 
-- Jenkins: open `http://jenkins.tc-2026-0053.nixlabs.in` in your browser (only works after DNS moves). First time, Jenkins shows a setup wizard. The first-time password is on the server at `/var/lib/jenkins/secrets/initialAdminPassword` — run `sudo cat /var/lib/jenkins/secrets/initialAdminPassword` to see it.
+- Jenkins: open `http://jenkins-tc-2026-0053.nixlabs.in` in your browser (only works after DNS is added). First time, Jenkins shows a setup wizard. The first-time password is on the server at `/var/lib/jenkins/secrets/initialAdminPassword` — run `sudo cat /var/lib/jenkins/secrets/initialAdminPassword` to see it.
 - fail2ban: `sudo fail2ban-client status sshd` — should show the jail running, 0 banned to start with.
 - Healthcheck timer: `sudo systemctl status healthcheck.timer` and `sudo journalctl -u healthcheck --no-pager | tail -5` — should show `healthcheck: OK` lines every 5 minutes.
 - Firewall: `sudo firewall-cmd --list-services` — should show only `dhcpv6-client http https ssh`.
