@@ -1,0 +1,17 @@
+#!/bin/bash
+DISK_USE=$(df / | awk 'NR==2 {print $5}' | tr -d '%')
+MEM_USE=$(free | awk '/Mem:/ {printf "%.0f", $3/$2*100}')
+LOAD=$(cut -d' ' -f1 /proc/loadavg)
+FAILED=$(systemctl --failed --no-legend | wc -l)
+echo "healthcheck: disk=${DISK_USE}% mem=${MEM_USE}% load=${LOAD} failed_units=${FAILED}"
+if [ "$FAILED" -gt 0 ]; then
+  echo "healthcheck: FAILED - $FAILED failed systemd units"
+  systemctl --failed --no-legend
+  exit 1
+fi
+if [ "$DISK_USE" -gt {{ healthcheck_disk_threshold }} ]; then
+  echo "healthcheck: FAILED - disk usage ${DISK_USE}% over {{ healthcheck_disk_threshold }}%"
+  exit 1
+fi
+echo "healthcheck: OK"
+exit 0
