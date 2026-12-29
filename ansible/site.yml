@@ -478,7 +478,16 @@
         name: nginx
         state: present
 
-    - name: nginx — reverse proxy config for Jenkins
+    # Does the Let's Encrypt certificate already exist? Certbot's --nginx
+    # step edits this very file to add the SSL lines, so the playbook must
+    # NOT overwrite it with the plain HTTP config once a certificate exists
+    # — that would remove HTTPS again on every re-run (and break idempotency).
+    - name: nginx — check whether the certificate already exists
+      ansible.builtin.stat:
+        path: /etc/letsencrypt/live/{{ jenkins_hostname }}/fullchain.pem
+      register: jenkins_cert
+
+    - name: nginx — reverse proxy config for Jenkins (HTTP only, before any certificate)
       ansible.builtin.copy:
         dest: /etc/nginx/conf.d/jenkins.conf
         owner: root
@@ -497,6 +506,9 @@
                   proxy_set_header X-Forwarded-Proto $scheme;
               }
           }
+      # Only before a certificate exists. Once certbot has issued one, the
+      # HTTPS config task below owns this file instead.
+      when: not jenkins_cert.stat.exists
       notify: Reload nginx
 
     - name: nginx — check the config is valid
@@ -535,6 +547,51 @@
       when: letsencrypt_enabled | bool
       tags:
         - letsencrypt
+
+    # After certbot, the playbook itself writes the full HTTPS config (port 80
+    # redirects to HTTPS, port 443 serves Jenkins with the certificate). This
+    # replaces whatever certbot added to the file, so the playbook owns the
+    # config and a re-run writes the exact same file (zero changes).
+    - name: nginx — check again whether the certificate exists (after certbot)
+      ansible.builtin.stat:
+        path: /etc/letsencrypt/live/{{ jenkins_hostname }}/fullchain.pem
+      register: jenkins_cert_after
+
+    - name: nginx — HTTPS reverse proxy config for Jenkins
+      ansible.builtin.copy:
+        dest: /etc/nginx/conf.d/jenkins.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          server {
+              listen 80;
+              server_name {{ jenkins_hostname }};
+              return 301 https://$host$request_uri;
+          }
+
+          server {
+              listen 443 ssl;
+              server_name {{ jenkins_hostname }};
+
+              ssl_certificate /etc/letsencrypt/live/{{ jenkins_hostname }}/fullchain.pem;
+              ssl_certificate_key /etc/letsencrypt/live/{{ jenkins_hostname }}/privkey.pem;
+
+              location / {
+                  proxy_pass http://127.0.0.1:{{ jenkins_http_port }};
+                  proxy_set_header Host $host;
+                  proxy_set_header X-Real-IP $remote_addr;
+                  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                  proxy_set_header X-Forwarded-Proto $scheme;
+              }
+          }
+      when: jenkins_cert_after.stat.exists
+      notify: Reload nginx
+
+    - name: nginx — check the config is valid (after HTTPS config)
+      ansible.builtin.command: nginx -t
+      changed_when: false
+      when: jenkins_cert_after.stat.exists
 
     # ---- 14. Quick verification (read-only checks) ----
     - name: Verify — sshd config is valid
