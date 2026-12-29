@@ -1,0 +1,8 @@
+---
+# Defaults for the nginx role, copied from group_vars/all.yml.
+# letsencrypt_enabled stays false until DNS points at the new instance
+# (jenkins-tc-2026-0053.nixlabs.in); certbot can only issue a certificate
+# after the DNS name points at it.
+jenkins_hostname: jenkins-tc-2026-0053.nixlabs.in
+jenkins_http_port: 8080
+letsencrypt_enabled: false
