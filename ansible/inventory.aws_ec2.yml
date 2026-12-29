@@ -1,6 +1,8 @@
-# Dynamic inventory for the Task 5 Jenkins server.
-# Finds the instance by its AWS tag — no IP addresses are typed here.
-# The Terraform for Part B tags the Jenkins instance Role=jenkins.
+# Dynamic inventory for the Task 5 servers.
+# Finds instances by their AWS tag — no IP addresses are typed here.
+# The Terraform tags the Jenkins instance Role=jenkins and the tools
+# instance Role=tools. keyed_groups builds a `jenkins` group and a `tools`
+# group from the tag, so site.yml can play different roles on each.
 # Requires: amazon.aws collection (ansible-galaxy collection install amazon.aws)
 # and AWS credentials (see setup-windows.md).
 
@@ -8,7 +10,15 @@ plugin: amazon.aws.aws_ec2
 regions:
   - ap-south-1
 filters:
-  tag:Role: jenkins
+  tag:Role:
+    - jenkins
+    - tools
+keyed_groups:
+  # Group each host by the value of its Role tag: Role=jenkins -> group
+  # `jenkins`, Role=tools -> group `tools`.
+  - key: tags.Role
+    prefix: ""
+    separator: ""
 # Use the public DNS name as the hostname, so Ansible connects over the
 # public address (same as logging in by hand).
 hostnames:
