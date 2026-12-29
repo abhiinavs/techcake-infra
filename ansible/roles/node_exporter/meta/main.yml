@@ -1,0 +1,16 @@
+---
+galaxy_info:
+  author: Abhinav S
+  description: Prometheus node_exporter as a systemd service, exposing host metrics on port 9100 for Month 6's Prometheus to scrape.
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: EL
+      versions:
+        - "9"
+  galaxy_tags:
+    - monitoring
+    - prometheus
+    - nodeexporter
+
+dependencies: []

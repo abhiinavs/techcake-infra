@@ -1,0 +1,5 @@
+---
+- name: Test the nginx role
+  hosts: localhost
+  roles:
+    - nginx

@@ -1,0 +1,16 @@
+---
+galaxy_info:
+  author: Abhinav S
+  description: nginx reverse proxy for Jenkins with a templated server block and Let's Encrypt certificate via certbot.
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: EL
+      versions:
+        - "9"
+  galaxy_tags:
+    - nginx
+    - reverseproxy
+    - letsencrypt
+
+dependencies: []

@@ -1,0 +1,46 @@
+---
+# Jenkins (localhost only) — copied from site.yml section 11.
+- name: Jenkins — install Java 21 (Jenkins needs it)
+  ansible.builtin.dnf:
+    name: "{{ jenkins_java_package }}"
+    state: present
+
+- name: Jenkins — add the Jenkins repo
+  ansible.builtin.get_url:
+    url: "{{ jenkins_repo_url }}"
+    dest: /etc/yum.repos.d/jenkins.repo
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Jenkins — import the Jenkins signing key
+  ansible.builtin.rpm_key:
+    state: present
+    key: "{{ jenkins_signing_key_url }}"
+
+- name: Jenkins — install Jenkins
+  ansible.builtin.dnf:
+    name: jenkins
+    state: present
+
+# Bind Jenkins to 127.0.0.1 only. The outside world reaches it through
+# nginx (port 80/443), never directly on port 8080.
+- name: Jenkins — listen on localhost only
+  ansible.builtin.lineinfile:
+    path: /etc/sysconfig/jenkins
+    regexp: ^JENKINS_LISTEN_ADDRESS=
+    line: JENKINS_LISTEN_ADDRESS="{{ jenkins_listen_address }}"
+    state: present
+    # /etc/sysconfig/jenkins is created by the Jenkins package, which
+    # --check mode only pretends to install — create it instead of failing.
+    create: true
+    # Mode for the file if this task has to create it (the package ships
+    # it as 0644 root:root).
+    mode: "0644"
+  notify: Restart Jenkins
+
+- name: Jenkins — enable and start
+  ansible.builtin.systemd:
+    name: jenkins
+    enabled: true
+    state: started

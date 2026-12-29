@@ -1,0 +1,103 @@
+---
+# ---- 0. Swap file (Part A section 10) ----
+# Part A: dnf was killed twice by the OOM killer on the 1 GB t3.micro.
+# A 1 GB swap file fixed it, so it goes first, before any big install.
+- name: Swap — create 1 GB swap file if missing
+  ansible.builtin.command: fallocate -l {{ swap_size }} /swapfile
+  args:
+    creates: /swapfile
+  # Check mode cannot create the file, and the next task (chmod) fails
+  # if it does not exist — so this one really runs, even in --check.
+  # Creating the swap file is harmless and the real run needs it anyway.
+  check_mode: false
+
+- name: Swap — secure permissions on the swap file
+  ansible.builtin.file:
+    path: /swapfile
+    mode: "0600"
+    owner: root
+    group: root
+
+- name: Swap — check if the file is already formatted as swap
+  ansible.builtin.command: blkid -t TYPE=swap /swapfile
+  register: swap_blkid
+  changed_when: false
+  failed_when: false
+
+- name: Swap — format as swap
+  ansible.builtin.command: mkswap /swapfile
+  when: swap_blkid.rc != 0
+  # Only runs when the file is not already swap, so it always changes something.
+  changed_when: true
+
+- name: Swap — add to /etc/fstab so it survives a reboot
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    line: /swapfile none swap sw 0 0
+    state: present
+
+- name: Swap — check if swap is already active
+  ansible.builtin.command: swapon --show=NAME --noheadings
+  register: swap_active
+  changed_when: false
+
+- name: Swap — enable now
+  ansible.builtin.command: swapon /swapfile
+  when: "'/swapfile' not in swap_active.stdout"
+  # Only runs when swap is not already active, so it always changes something.
+  changed_when: true
+
+# ---- 1. Packages and automatic security updates (Part A section 4) ----
+- name: Packages — update everything  # noqa: package-latest
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+
+- name: Packages — install dnf-automatic and EPEL (fail2ban and certbot need EPEL)
+  ansible.builtin.dnf:
+    name:
+      - dnf-automatic
+      - epel-release
+    state: present
+
+- name: DNF-automatic — install security updates only
+  ansible.builtin.lineinfile:
+    path: /etc/dnf/automatic.conf
+    regexp: ^upgrade_type\s*=
+    line: upgrade_type = security
+    state: present
+    # In --check mode the dnf install above is faked, so this file does
+    # not exist yet — create it instead of failing.
+    create: true
+    mode: "0644"
+
+- name: DNF-automatic — apply updates automatically
+  ansible.builtin.lineinfile:
+    path: /etc/dnf/automatic.conf
+    regexp: ^apply_updates\s*=
+    line: apply_updates = yes
+    state: present
+    create: true
+    mode: "0644"
+
+- name: DNF-automatic — enable the timer
+  ansible.builtin.systemd:
+    name: dnf-automatic.timer
+    enabled: true
+    state: started
+
+# ---- 2. Users (Part B spec) ----
+# deploy = Abhinav's non-root user, with sudo (wheel group on AlmaLinux).
+- name: Users — create deploy user with sudo
+  ansible.builtin.user:
+    name: "{{ deploy_user }}"
+    shell: /bin/bash
+    groups: wheel
+    append: true
+    create_home: true
+
+- name: Users — add Abhinav's SSH key to deploy
+  ansible.posix.authorized_key:
+    user: "{{ deploy_user }}"
+    key: "{{ deploy_user_ssh_key }}"
+    state: present

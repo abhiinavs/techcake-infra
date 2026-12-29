@@ -1,0 +1,97 @@
+---
+# nginx role — reverse proxy for Jenkins, with Let's Encrypt via certbot.
+# Extracted from site.yml sections 9 (SELinux boolean), 12 (nginx) and
+# 13 (Let's Encrypt/certbot). Task bodies copied from the playbook.
+
+# nginx needs this to talk to Jenkins on localhost (Track 1).
+- name: SELinux — allow the web server to connect to the network (nginx -> Jenkins)
+  ansible.posix.seboolean:
+    name: httpd_can_network_connect
+    state: true
+    persistent: true
+
+- name: Nginx — install nginx
+  ansible.builtin.dnf:
+    name: nginx
+    state: present
+
+# Does the Let's Encrypt certificate already exist? Certbot's --nginx
+# step edits this very file to add the SSL lines, so the playbook must
+# NOT overwrite it with the plain HTTP config once a certificate exists
+# — that would remove HTTPS again on every re-run (and break idempotency).
+- name: Nginx — check whether the certificate already exists
+  ansible.builtin.stat:
+    path: /etc/letsencrypt/live/{{ jenkins_hostname }}/fullchain.pem
+  register: jenkins_cert
+
+- name: Nginx — reverse proxy config for Jenkins
+  ansible.builtin.template:
+    src: jenkins.conf.j2
+    dest: /etc/nginx/conf.d/jenkins.conf
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    nginx_cert_exists: "{{ jenkins_cert.stat.exists }}"
+  notify: Reload nginx
+
+- name: Nginx — check the config is valid
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Nginx — enable and start
+  ansible.builtin.systemd:
+    name: nginx
+    enabled: true
+    state: started
+
+# ---- Let's Encrypt certificate (SKIPPED unless DNS is added) ----
+# jenkins-tc-2026-0053.nixlabs.in does not exist yet — the tutor must add
+# the DNS record pointing at this instance first. Certbot can only issue
+# a certificate for the new server AFTER the DNS name points at it.
+# These tasks run only when letsencrypt_enabled is true (see the note
+# at the top).
+- name: Certbot — install certbot (from EPEL)
+  ansible.builtin.dnf:
+    name:
+      - certbot
+      - python3-certbot-nginx
+    state: present
+  when: letsencrypt_enabled | bool
+  tags:
+    - letsencrypt
+
+- name: Certbot — get a certificate for the Jenkins hostname
+  ansible.builtin.command: >
+    certbot --nginx -d {{ jenkins_hostname }}
+    --non-interactive --agree-tos -m {{ vault_letsencrypt_email }}
+    --redirect
+  args:
+    creates: /etc/letsencrypt/live/{{ jenkins_hostname }}/fullchain.pem
+  when: letsencrypt_enabled | bool
+  tags:
+    - letsencrypt
+
+# After certbot, the playbook itself writes the full HTTPS config (port 80
+# redirects to HTTPS, port 443 serves Jenkins with the certificate). This
+# replaces whatever certbot added to the file, so the playbook owns the
+# config and a re-run writes the exact same file (zero changes).
+- name: Nginx — check again whether the certificate exists (after certbot)
+  ansible.builtin.stat:
+    path: /etc/letsencrypt/live/{{ jenkins_hostname }}/fullchain.pem
+  register: jenkins_cert_after
+
+- name: Nginx — reverse proxy config for Jenkins (after certbot)
+  ansible.builtin.template:
+    src: jenkins.conf.j2
+    dest: /etc/nginx/conf.d/jenkins.conf
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    nginx_cert_exists: "{{ jenkins_cert_after.stat.exists }}"
+  notify: Reload nginx
+
+- name: Nginx — check the config is valid (after HTTPS config)
+  ansible.builtin.command: nginx -t
+  changed_when: false

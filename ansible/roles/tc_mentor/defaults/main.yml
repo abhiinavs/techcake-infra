@@ -1,0 +1,5 @@
+---
+# Defaults for the tc_mentor role (Task 5 Part B).
+# tc-mentor is the mentor's user (no sudo — the spec does not give it).
+mentor_user: tc-mentor
+mentor_user_ssh_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICYDtfYpLoekAwDLVp8SbC0Phcr5eD9CdBqc36txFnUZ techcake-mentor"

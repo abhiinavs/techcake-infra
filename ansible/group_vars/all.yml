@@ -1,38 +1,16 @@
-# Variables for the Task 5 Part B playbook (site.yml).
-# No secrets here — anything secret goes in group_vars/vault.yml (ansible-vault).
-
-# Jenkins hostname (the new server, not the old Track 3 one).
-jenkins_hostname: jenkins-tc-2026-0053.nixlabs.in
-jenkins_http_port: 8080
-
-# Users. deploy is Abhinav's non-root user (gets sudo). tc-mentor is the
-# mentor's user (no sudo — the spec does not give it).
-deploy_user: deploy
-deploy_user_ssh_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIG95ba82kXy0Lr50akX1R3LirXXCdI4prKRU2qYKH97q crazy@herbie"
-mentor_user: tc-mentor
-mentor_user_ssh_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICYDtfYpLoekAwDLVp8SbC0Phcr5eD9CdBqc36txFnUZ techcake-mentor"
-
-# Firewall: only these services are allowed. Port 8080 (Jenkins) is NOT
-# here on purpose — Jenkins listens on localhost only, nginx faces the web.
-firewall_services:
-  - ssh
-  - http
-  - https
-
-# fail2ban jail for SSH (same as Part A, hardening-log.md section 3).
-fail2ban_maxretry: 3
-fail2ban_bantime: 10m
-fail2ban_findtime: 10m
-
-# healthcheck.sh fails if disk use goes over this percent (Part A section 8).
-healthcheck_disk_threshold: 80
-
-# Swap file size. Part A needed this on the 1 GB t3.micro because dnf kept
-# getting killed by the OOM killer.
-swap_size: 1G
-
-# Let's Encrypt. Leave this false until the DNS for jenkins_hostname points
-# at the NEW instance. Right now it still points at 198.18.35.24, the OLD
-# Track 3 Jenkins to retire. After DNS moves, run the playbook with:
-#   ansible-playbook -i inventory.aws_ec2.yml site.yml -e letsencrypt_enabled=true
-letsencrypt_enabled: false
+# Group variables for the Task 5 Part B playbook (site.yml).
+#
+# This file holds NO variable values on purpose. Every tunable now lives in
+# the owning role's defaults/main.yml (roles/<role>/defaults/main.yml):
+#   base:          swap_size, deploy_user, deploy_user_ssh_key
+#   hardening:     firewall_services, fail2ban_maxretry, fail2ban_bantime,
+#                  fail2ban_findtime, healthcheck_disk_threshold
+#   nginx:         jenkins_hostname, jenkins_http_port, letsencrypt_enabled
+#   tc_mentor:     mentor_user, mentor_user_ssh_key
+#   node_exporter: node_exporter_version, node_exporter_port, and the rest
+#   docker, jenkins: their own repo URLs, package names and listen address
+#
+# Secrets still go in group_vars/vault.yml (ansible-vault) — the vault file
+# is NOT part of this tree and is never committed. The only vault variable
+# the roles need is vault_letsencrypt_email (the Let's Encrypt contact
+# email, used by the nginx role's certbot task).

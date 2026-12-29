@@ -1,0 +1,15 @@
+---
+galaxy_info:
+  author: Abhinav S
+  description: Docker CE from the official repo, plus the deploy user in the docker group.
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: EL
+      versions:
+        - "9"
+  galaxy_tags:
+    - docker
+    - containers
+
+dependencies: []

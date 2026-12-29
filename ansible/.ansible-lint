@@ -1,0 +1,18 @@
+---
+# ansible-lint configuration for the Task 5 roles tree.
+#
+# var-naming is skipped on purpose: variable names are kept identical to the
+# original group_vars/all.yml (deploy_user, jenkins_hostname, jenkins_http_port,
+# fail2ban_maxretry, ...) so they stay recognisable, and several are shared
+# across roles (deploy_user is used by base and docker; jenkins_http_port is
+# defined by nginx and consumed by the nginx template). Role-prefixed names
+# would hide that sharing.
+skip_list:
+  - var-naming
+
+# roles/*/tests/ holds the stock ansible-galaxy test scaffolding. Its test.yml
+# references the role by name, which lint cannot resolve when it runs from the
+# project root, so those files are excluded here. Run a role's test play from
+# the ansible/ directory instead (ansible-playbook roles/<role>/tests/test.yml).
+exclude_paths:
+  - roles/*/tests/

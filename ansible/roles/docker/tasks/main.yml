@@ -1,0 +1,26 @@
+---
+# ---- 10. Docker ----
+- name: Docker — add the Docker CE repo
+  ansible.builtin.get_url:
+    url: "{{ docker_repo_url }}"
+    dest: /etc/yum.repos.d/docker-ce.repo
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Docker — install Docker
+  ansible.builtin.dnf:
+    name: "{{ docker_packages }}"
+    state: present
+
+- name: Docker — enable and start
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Docker — let the deploy user run docker
+  ansible.builtin.user:
+    name: "{{ deploy_user }}"
+    groups: docker
+    append: true

@@ -1,0 +1,16 @@
+---
+# Docker role defaults — tunables for the Docker CE install.
+docker_repo_url: https://download.docker.com/linux/centos/docker-ce.repo
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-compose-plugin
+
+
+
+
+
+
+
+
